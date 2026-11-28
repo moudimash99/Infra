@@ -138,7 +138,7 @@
   drift: []
   notes:
     - "Docker fallback on the server: container `boardxplorer` (image boardxplorer-boardxplorer), Exited (137) 3 weeks ago, restart no."
-    - "b0d2e1f deployed on 2026-11-28 (user: a recruiter visits, no login on the showcase): the search page is open to everyone, guarded by the per-IP limits and the BGG circuit breaker; Force Refresh (resync, rebuilds the shared cache) stays behind the login, which is at /games/login/ (no Sign In link for visitors). All 27 games tests pass. Before: 55e7ebe (PR #50, 2026-11-22)."
+    - "b0d2e1f deployed on 2026-11-28 (user: no login on the showcase): the search page is open to everyone, guarded by the per-IP limits and the BGG circuit breaker; Force Refresh (resync, rebuilds the shared cache) stays behind the login, which is at /games/login/ (no Sign In link for visitors). All 27 games tests pass. Before: 55e7ebe (PR #50, 2026-11-22)."
   menu:
     title: BoardXplorer
     icon: mdi-dice-multiple
@@ -286,7 +286,7 @@
   code:
     repo: C:\Users\Moudimash99\Documents\Coding\Infra\lab
     branch: main
-    deployed: "880a2ef (tag 2026-11-28-open, built by lab/build.sh from a clean lab/ at that commit: 8366272's sites plus the open Deals name; Infra/lab is a folder, not a repo of its own, so status.py does not compare it)"
+    deployed: "23d56a2 (tag 2026-11-28-food, built by lab/build.sh from a clean lab/ at that commit: adds Cat cam's Food page, each cat's time at the bowl over several days, from cat-flash's feeding data; Infra/lab is a folder, not a repo of its own, so status.py does not compare it)"
   deploy: "From the PC, Infra root: `sh lab/build.sh TAG` (builds on the server, imports on the Acer through the PC), set the tag in lab.yaml, apply."
   check: "Readiness/liveness GET /healthz on :8080; Prometheus scrapes :8081/metrics (pod annotations); Homepage Pipelines tiles read /api/summary/*"
   probes:
@@ -296,7 +296,7 @@
     - {http: "https://deals-public.machaka.net/", expect: [200]}
   drift: []
   notes:
-    - "Taste Match's Find yours (since 2026-11-24, sources/visitors.py): anyone's BGG username -> their rated games from BGG's API -> score.py in a child process -> results in lab.db for a day. One job at a time, 20 waiting, 60 new names an hour; visitors deleted after a day. Open since 2026-11-28 (user: a recruiter visits; open Taste Match and Deals) on tastematch-public.machaka.net (TM_OPEN_HOSTS: only the visitor pages, access.open_path); tastematch.machaka.net stays behind Cloudflare Access with the owner's pages."
+    - "Taste Match's Find yours (since 2026-11-24, sources/visitors.py): anyone's BGG username -> their rated games from BGG's API -> score.py in a child process -> results in lab.db for a day. One job at a time, 20 waiting, 60 new names an hour; visitors deleted after a day. Open since 2026-11-28 (user) on tastematch-public.machaka.net (TM_OPEN_HOSTS: only the visitor pages, access.open_path); tastematch.machaka.net stays behind Cloudflare Access with the owner's pages."
     - "Deals without a login since 2026-11-28 on deals-public.machaka.net (DEALS_OPEN_HOSTS, lab 880a2ef): /, new, drops, bundles, games, game/<id> and box art; /status and /file/* answer 404 there (their errors name internal addresses). deals.machaka.net stays behind Access. Both public names are reached through the wildcard DNS record and are not in the Access application; to close them, empty the two variables in lab.yaml."
     - "The PC side runs since 2026-11-23: scheduled task `lab-report` (every 10 minutes, lab/pc-report/install.ps1) with %USERPROFILE%\\.lab-token and the Secret tools/lab-intake. It reports only what runs on the PC: Disabled tasks (the archiver, moved to the Acer) and Free Motion (moved to the server, marked by %USERPROFILE%\\.fm-moved.json) are left out."
   menu:

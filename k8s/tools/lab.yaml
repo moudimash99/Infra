@@ -11,7 +11,7 @@
 # progress, clip cache) is /srv/apps/lab.
 # The PC posts its jobs' status to port 8081 (NodePort 30881, home network only), token in Secret lab-intake;
 # Prometheus reads them back from 8081/metrics for Grafana's PC dashboard.
-# Without a login (user, 2026-11-28, for a recruiter's visit): tastematch-public.machaka.net (Taste Match's visitor
+# Without a login (user, 2026-11-28): tastematch-public.machaka.net (Taste Match's visitor
 # pages only, TM_OPEN_HOSTS) and deals-public.machaka.net (the deal pages only, no Status, DEALS_OPEN_HOSTS). Those
 # names are not in the Access application on purpose; the gate serves nothing else on them (lab/app/access.py).
 # Build: sh lab/build.sh TAG, then set the image tag below and apply.
@@ -92,7 +92,7 @@ spec:
       priorityClassName: homelab-critical
       containers:
         - name: lab
-          image: docker.io/library/lab:2026-11-28-open
+          image: docker.io/library/lab:2026-11-28-food
           imagePullPolicy: Never
           ports:
             - { name: http, containerPort: 8080 }
