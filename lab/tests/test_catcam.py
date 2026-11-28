@@ -112,12 +112,16 @@ def offline(monkeypatch, flash_dir):
     return TestClient(site_cats.app)
 
 
-def test_pages(offline, flash_dir):
+def test_pages(offline, flash_dir, tmp_path, monkeypatch):
     _, today = flash_dir
+    monkeypatch.setattr(cats, "EATING", str(tmp_path))
+    a = cats._midnight(today)
+    (tmp_path / f"{today}.json").write_text(json.dumps({"start": a, "end": a + 86400, "by": "eye", "cats": {
+        "Simba": {"seconds": 150, "visits": [[a + 600, a + 800, 150]]}, "Nala": {"seconds": 0, "visits": []}}}))
     pages = {"/": ["Simba and Nala", "Today so far", "Right now", "data-live", "5.99"],
              "/flashes": ["Flash of the day", "Today so far", "Yesterday"],
              f"/flashes/{today.isoformat()}": ["Moments", "07:05", 'data-seek="1.8"', "Nala and Simba",
-                                               "2.5 min at the bowl · 1 visit"],
+                                               "2.5 min eating · 1 visit"],
              "/camera": ["Look back", "Hour by hour", "At the feeder", "An hour ago"],
              "/weight": ["Add a weigh-in", "Weigh-ins", "+0.64 kg"],
              "/status": ["Feeding monitor", "Paused", "Every day at 00:20 and 19:20", "in view all along", "Online"]}
@@ -142,31 +146,37 @@ def test_tile(offline):
 
 
 def test_food(tmp_path, monkeypatch, offline):
-    """Time at the bowl: totals count back from the last measurement, a missing day is never 0, pauses don't count."""
-    folder = tmp_path / "food"
-    monkeypatch.setattr(cats, "FLASH", str(folder))
+    """Eating: totals count back from the last measurement, a missing day is never 0, each visit can be played."""
+    monkeypatch.setattr(cats, "EATING", str(tmp_path / "eating"))
     assert cats.food() is None and "Nothing measured yet" in offline.get("/food").text
+    (tmp_path / "eating").mkdir()
     today = dt.datetime.now(TZ).date()
 
     def at(back, hour):
         return cats._midnight(today - dt.timedelta(days=back)) + hour * 3600
 
-    def day(back, video=True, **fed):
-        _write_flash(folder, (today - dt.timedelta(days=back)).isoformat(), [], video=video,
-                     feeding={c: fed.get(c, {"seconds": 0, "visits": []}) for c in cats.CATS})
+    def day(back, by, start=None, **fed):
+        (tmp_path / "eating" / f"{today - dt.timedelta(days=back)}.json").write_text(json.dumps(
+            {"start": start or at(back, 0), "end": at(back - 1, 0), "by": by, "recorded_seconds": 86400,
+             "cats": {c: fed.get(c, {"seconds": 0, "visits": []}) for c in cats.CATS}}))
 
-    day(4, Simba={"seconds": 600, "visits": [[at(4, 20), at(4, 20) + 600]]})
-    day(2, Nala={"seconds": 60, "visits": [[at(2, 10), at(2, 10) + 120]]})
-    day(1, video=False, Simba={"seconds": 300, "visits": [[at(1, 2), at(1, 2) + 100], [at(1, 23), at(1, 23) + 200]]})
+    day(4, "eye", start=at(4, 19), Simba={"seconds": 600, "visits": [[at(4, 20), at(4, 20) + 600, 600]]})
+    day(2, "eye until 19:28", Nala={"seconds": 60, "visits": [[at(2, 10), at(2, 10) + 120, 60]]})
+    day(1, "estimate", Simba={"seconds": 300, "visits": [[at(1, 2), at(1, 2) + 100, 100], [at(1, 23), at(1, 23) + 200, 200]]})
     f = cats.food(now=at(0, 12))
-    assert abs(f["end"] - at(0, 0)) < 1 and not f["late"] and cats.food(now=at(-2, 0))["late"]
+    assert f["end"] == at(0, 0) and not f["late"] and cats.food(now=at(-2, 0))["late"]
     w24, w48, w72, week = [w["cats"] for w in f["windows"]]
     assert w24["Simba"] == {"seconds": 300, "visits": 2} and w24["Nala"]["visits"] == 0
-    assert w48["Nala"] == {"seconds": 60, "visits": 1}            # two minutes there, one of them at the bowl
-    assert week["Simba"]["seconds"] == 900
-    assert [bool(w["note"]) for w in f["windows"]] == [False, False, True, True]
+    assert w48["Nala"] == {"seconds": 60, "visits": 1} and week["Simba"]["seconds"] == 900
+    assert [w["note"] for w in f["windows"][:3]] == ["", "", "48 of 72 hours measured"]
     assert [d["measured"] for d in f["days"]] == [True, True, False, True]
+    assert [d["note"] for d in f["days"]] == ["Rough estimate", "Rough estimate, checked by eye until 19:28", "Not measured",
+                                              "Checked by eye, from 19:00"]
     text = offline.get("/food").text
-    for word in ["48 hours", "7 days", "Not measured", "measuring began", "5.0 min", "Not grams"]:
+    for word in ["48 hours", "Not measured", "Not grams", f"/media/clip/{int(at(1, 23)) - 5}-{int(at(1, 23)) + 205}.mp4"]:
         assert word in text, word
-    assert "Simba at the bowl" in offline.get("/").text
+    assert "Simba eating" in offline.get("/").text
+    (tmp_path / "eating" / f"{today}.json").write_text("{broken")        # a bad file: skipped, not an error
+    assert offline.get("/food").status_code == 200
+    old = cats.food(now=at(-30, 0))
+    assert all(v["clip"] is None for d in old["days"] for c in cats.CATS for v in d["cats"][c]["visits"])

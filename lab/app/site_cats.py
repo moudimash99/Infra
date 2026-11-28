@@ -3,7 +3,7 @@
   /                 today: the flash of the day, the camera now, today's numbers and frames
   /flashes          every flash so far; /flashes/<day> one of them with its moments
   /camera           the camera now, any moment of the last 14 days, an hour-by-hour day, Frigate's detections
-  /food             time at the bowl per cat: the last 24 h, 48 h, 3 and 7 days, and day by day
+  /food             eating time per cat, every visit to play: the last 24 h, 48 h, 3 and 7 days, and day by day
   /weight           each cat's weight, trend and weigh-ins
   /status           the jobs behind the site (flash, feeding monitor), Frigate, the monitor's runs
 
@@ -139,7 +139,7 @@ def flash_day(request: Request, day: str):
     i = days.index(day)
     newer = days[i - 1] if i > 0 else None
     older = days[i + 1] if i + 1 < len(days) else None
-    return page(request, "catcam/flash.html", active="/flashes", flash=f,
+    return page(request, "catcam/flash.html", active="/flashes", flash=f, eating=cats.eating(day),
                 newer=cats.flash(newer) if newer else None, older=cats.flash(older) if older else None,
                 now_ts=int(time.time()), keep=cats.KEEP_DAYS * 86400)
 
@@ -195,7 +195,7 @@ def food(request: Request):
                 tip = f"{d['label']}: " + (f"{minutes} min" if d["measured"] else "not measured")
                 points.append({"value": minutes, "tip": tip + (f" ({d['note']})" if d["measured"] and d["note"] else ""),
                                "label": d["label"] if len(every) <= 5 or i % max(1, len(every) // 5) == 0 else ""})
-            f["charts"][c] = charts.columns(points, title=f"{c}, minutes at the bowl a day", slot=slot, unit=" min",
+            f["charts"][c] = charts.columns(points, title=f"{c}, minutes eating a day", slot=slot, unit=" min",
                                             y_max=top)
     return page(request, "catcam/food.html", food=f)
 

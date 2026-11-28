@@ -6,7 +6,8 @@ middle of each monitor run's window: the owner can see what the monitor's model 
 
 The flash of the day is CATS_DIR/flash/<day>.mp4 with its poster (.jpg) and its moments (.json), built by the
 cat-flash CronJob (Cat-Camera/daily_flash.py): at 19:20 the day so far, at 00:20 the whole of yesterday. Since
-2026-11-25 the .json also has "feeding": per cat, seconds at the bowl and the visits (found by the feeder's tag).
+2026-11-25 the .json also has "feeding": per cat, seconds at the bowl and the visits (found by the feeder's tag). That one misses most of the eating
+(checked by eye 2026-11-28), so the site shows CATS_DIR/eating/<day>.json instead (CronJob tools/cat-mail).
 """
 import datetime as dt
 import glob
@@ -106,8 +107,9 @@ def flashes(limit=60):
     return [f for f in (flash(d) for d in flash_days()[:limit]) if f]
 
 
-# ---- time at the bowl ------------------------------------------------------------------------------------------
+# ---- eating ----------------------------------------------------------------------------------------------------
 
+EATING = os.path.join(CATS_DIR, "eating")
 FOOD_WINDOWS = ((24, "24 hours"), (48, "48 hours"), (72, "3 days"), (168, "7 days"))
 
 
@@ -116,67 +118,69 @@ def _midnight(d):
 
 
 def food(now=None, limit=60):
-    """Each cat's time at the bowl, from every flash's "feeding": totals counting back from the end of the last
-    measurement, and day by day, newest first. A day without it is "not measured", never 0. None before the first."""
+    """Each cat's eating time, from CATS_DIR/eating/<day>.json: {start, end, by, cats: {cat: {seconds, visits: [[start,
+    end, seconds eating]]}}}. Totals counting back from the end of the last measurement, and day by day, newest first.
+    A day without a file is "not measured", never 0. None before the first."""
     now = now or time.time()
     try:
-        names = sorted(n[:-5] for n in os.listdir(FLASH) if n.endswith(".json") and DAY.fullmatch(n[:-5]))
+        names = sorted(n[:-5] for n in os.listdir(EATING) if n.endswith(".json") and DAY.fullmatch(n[:-5]))[-limit:]
     except FileNotFoundError:
         return None
-    got, cut = {}, len(names) > limit
-    for name in names[-limit:]:
+    got = {}
+    for name in names:
         try:
-            with open(os.path.join(FLASH, name + ".json"), encoding="utf-8") as f:
-                meta = json.load(f)
-        except (OSError, ValueError):
+            with open(os.path.join(EATING, name + ".json"), encoding="utf-8") as f:
+                m = json.load(f)
+            got[name] = {"start": m["start"], "end": m["end"], "by": m.get("by", ""), "recorded": m.get("recorded_seconds"),
+                         "cats": {c: {"seconds": m["cats"][c]["seconds"], "visits": [
+                             {"start": a, "end": b, "seconds": s, "at": dt.datetime.fromtimestamp(a, TZ).strftime("%H:%M"),
+                              "clip": f"{int(a) - 5}-{min(int(b) + 5, int(a) + 590)}" if now - a < KEEP_DAYS * 86400 else None}
+                             for a, b, s in m["cats"][c]["visits"]]} for c in CATS}}
+        except (OSError, ValueError, KeyError, TypeError):
             continue
-        fed = meta.get("feeding")
-        if not isinstance(fed, dict):
-            continue
-        d = dt.date.fromisoformat(name)
-        stop = _midnight(d + dt.timedelta(days=1))
-        got[name] = {"end": min(stop, meta.get("built") or stop), "partial": bool(meta.get("partial")),
-                     "cats": {c: {"seconds": (fed.get(c) or {}).get("seconds") or 0,
-                                  "visits": (fed.get(c) or {}).get("visits") or []} for c in CATS},
-                     "has_flash": os.path.exists(os.path.join(FLASH, name + ".mp4"))}
     if not got:
         return None
-    first, last = min(got), max(got)
-    end = got[last]["end"]
-    days, d = [], dt.date.fromisoformat(last)
-    while d.isoformat() >= first:
-        name, m = d.isoformat(), got.get(d.isoformat())
-        near, _, label = day_words(name, dt.datetime.fromtimestamp(now, TZ).date())
-        if not m:
-            note = "Not measured"
-        elif name == first and not cut:
-            note = "Only part of the day: measuring began"
-        else:
-            note = f"Up to {dt.datetime.fromtimestamp(m['end'], TZ):%H:%M}" if m["partial"] else ""
-        days.append({"day": name, "near": near, "label": label, "note": note, "measured": bool(m),
-                     "day_end": _midnight(d + dt.timedelta(days=1)),
-                     **(m or {"has_flash": False, "cats": {c: {"seconds": 0, "visits": []} for c in CATS}})})
+    days, d = [], dt.date.fromisoformat(max(got))
+    while d.isoformat() >= min(got):
+        m, (near, _, label) = got.get(d.isoformat()), day_words(d.isoformat(), dt.datetime.fromtimestamp(now, TZ).date())
+        a, b = _midnight(d), _midnight(d + dt.timedelta(days=1))
+        note = "Not measured"
+        whole = bool(m) and m["start"] <= a + 60 and m["end"] >= b - 60
+        if m:
+            hm = lambda t: dt.datetime.fromtimestamp(t, TZ).strftime("%H:%M")
+            note = {"eye": "Checked by eye", "estimate": "Rough estimate"}.get(m["by"]) or f"Rough estimate, checked by {m['by']}"
+            if not whole:
+                note += ", " + " ".join(([f"from {hm(m['start'])}"] if m["start"] > a + 60 else []) +
+                                        ([f"up to {hm(m['end'])}"] if m["end"] < b - 60 else []))
+            if m["recorded"] and m["recorded"] < 0.95 * (m["end"] - m["start"]):
+                note += f", {m['recorded'] / 3600:.0f} h recorded"
+                whole = False
+        days.append({"day": d.isoformat(), "near": near, "label": label, "note": note, "measured": bool(m), "whole": whole,
+                     "has_flash": os.path.exists(os.path.join(FLASH, d.isoformat() + ".mp4")),
+                     "cats": m["cats"] if m else {c: {"seconds": 0, "visits": []} for c in CATS}})
         d -= dt.timedelta(days=1)
+    end, spans = max(m["end"] for m in got.values()), sorted((m["start"], m["end"]) for m in got.values())
     windows = []
     for hours, label in FOOD_WINDOWS:
         since, total = end - hours * 3600, {c: {"seconds": 0.0, "visits": 0} for c in CATS}
-        for day in got.values():
-            for c, v in day["cats"].items():
-                # A visit's times span its short pauses, "seconds" doesn't: each visit counts in proportion.
-                span = sum(b - a for a, b in v["visits"])
-                for a, b in v["visits"]:
-                    inside = min(b, end) - max(a, since)
+        for m in got.values():
+            for c in CATS:
+                for v in m["cats"][c]["visits"]:
+                    inside = min(v["end"], end) - max(v["start"], since)
                     if inside > 0:
                         total[c]["visits"] += 1
-                        total[c]["seconds"] += inside * v["seconds"] / span
-        # A day that was partly measured (the first, or one whose last flash failed) or not at all, inside the window.
-        short = since < days[-1]["day_end"] or any(
-            x["day_end"] > since and (not x["measured"] or (x["partial"] and x["day"] != last)) for x in days)
+                        total[c]["seconds"] += v["seconds"] * inside / (v["end"] - v["start"])
+        covered = sum(max(0, min(b, end) - max(a, since)) for a, b in spans)
         windows.append({"hours": hours, "label": label, "cats": total,
-                        "note": "Not all of it was measured" if short else ""})
+                        "note": "" if covered >= hours * 3600 - 120 else f"{covered / 3600:.0f} of {hours} hours measured"})
     e = dt.datetime.fromtimestamp(end, TZ)
-    return {"cats": list(CATS), "windows": windows, "days": days, "end": end, "late": now - end > 26 * 3600,
+    return {"cats": list(CATS), "windows": windows, "days": days, "end": end, "late": now - end > 36 * 3600,
             "end_label": f"{e:%a} {e.day} {e:%b}, {e:%H:%M}"}
+
+
+def eating(day):
+    """One day's eating, as food() lists it, or None."""
+    return next((d for d in (food() or {"days": []})["days"] if d["day"] == day and d["measured"]), None)
 
 
 def cats_words(cats):

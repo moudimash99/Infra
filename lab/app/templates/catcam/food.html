@@ -3,11 +3,11 @@
 {% block title %}Food · Cat cam{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/catcam.css?v={{ STATIC_V }}">{% endblock %}
 {% block main %}
-{{ page_head("Food", "Time at the bowl, seen by the camera. Not grams: a cat can stand there without eating, and a visit can be missed.") }}
+{{ page_head("Food", "Time with the head down in a bowl, seen by the camera. Days checked by eye went through one picture every 10 seconds; the others are a rough estimate: about a fifth off for Simba, up to double for Nala. Not grams.") }}
 {% if food %}
 {% if food.late %}{{ alert("The last measurement stops at " ~ food.end_label ~ ", so the totals below end there too.", "warn") }}{% endif %}
 <section class="section">
-  {{ section_head("Lately", sub="Counting back from the last measurement, " ~ food.end_label ~ ". New ones come after 00:20 and 19:20.") }}
+  {{ section_head("Lately", sub="Counting back from the last measurement, " ~ food.end_label ~ ". Yesterday is measured every morning at 07:30.") }}
   <div class="card flush"><div class="table-wrap"><table class="table">
     <thead><tr><th>Last</th>{% for c in food.cats %}<th class="r">{{ c }}</th>{% endfor %}</tr></thead>
     <tbody>{% for w in food.windows %}
@@ -23,16 +23,22 @@
 </section>
 
 <section class="section">
-  {{ section_head("Day by day", sub="Tap a day for its flash.") }}
-  <div class="card flush"><div class="table-wrap"><table class="table">
-    <thead><tr><th>Day</th>{% for c in food.cats %}<th class="r">{{ c }}</th>{% endfor %}</tr></thead>
-    <tbody>{% for d in food.days %}
-      <tr><td>{% if d.has_flash %}<a href="{{ R }}/flashes/{{ d.day }}">{{ d.near or d.label }}</a>{% else %}{{ d.near or d.label }}{% endif %}{% if d.note %}<div class="xs muted">{{ d.note }}</div>{% endif %}</td>
-        {% for c in food.cats %}<td class="r nowrap">{% if d.measured %}{{ "%.1f" | format(d.cats[c].seconds / 60) }} min<div class="xs muted">{{ d.cats[c].visits | length }} visit{{ "s" if d.cats[c].visits | length != 1 }}</div>{% else %}-{% endif %}</td>{% endfor %}</tr>
-    {% endfor %}</tbody>
-  </table></div></div>
+  {{ section_head("Day by day", sub="Tap a time to watch that visit, while the recordings last (14 days).") }}
+  <div class="stack">
+  {% for d in food.days %}
+  <article class="card">
+    <div class="row between"><h3>{{ d.near or d.label }}{% if d.near %} <small class="muted">{{ d.label }}</small>{% endif %}</h3>
+      {% if d.has_flash %}<a class="btn" href="{{ R }}/flashes/{{ d.day }}">{{ icon("film") }}Flash</a>{% endif %}</div>
+    <p class="xs muted">{{ d.note }}</p>
+    {% if d.measured %}{% for c in food.cats %}{% set v = d.cats[c] %}
+    <div class="mt-3"><b>{{ c }}</b> {{ "%.1f" | format(v.seconds / 60) }} min · {{ v.visits | length }} visit{{ "s" if v.visits | length != 1 }}
+      {% if v.visits %}<div class="row wrap mt-3" style="gap:.4rem">{% for x in v.visits %}{% if x.clip %}<a class="btn" style="padding:.25rem .55rem" href="{{ R }}/media/clip/{{ x.clip }}.mp4" title="Watch {{ c }}, {{ x.at }}">{{ icon("play") }}{{ x.at }} <small class="muted">{{ "%.1f" | format(x.seconds / 60) }} min</small></a>{% else %}<span class="badge">{{ x.at }} {{ "%.1f" | format(x.seconds / 60) }} min</span>{% endif %}{% endfor %}</div>{% endif %}</div>
+    {% endfor %}{% endif %}
+  </article>
+  {% endfor %}
+  </div>
 </section>
 {% else %}
-<div class="card">{{ empty("Nothing measured yet", "The time at the bowl is measured with each flash of the day.", "utensils") }}</div>
+<div class="card">{{ empty("Nothing measured yet", "Yesterday is measured every morning at 07:30.", "utensils") }}</div>
 {% endif %}
 {% endblock %}
