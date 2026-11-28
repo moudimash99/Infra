@@ -273,6 +273,8 @@
     - https://tastematch.machaka.net
     - https://deals.machaka.net
     - https://catcam.machaka.net
+    - "https://tastematch-public.machaka.net (no login since 2026-11-28: Taste Match's visitor pages only, TM_OPEN_HOSTS)"
+    - "https://deals-public.machaka.net (no login since 2026-11-28: the deal pages only, no Status or run files, DEALS_OPEN_HOSTS)"
     - "https://lab.machaka.net/lab-sso (Access sign-in bridge; the rest of lab.machaka.net is Homepage)"
     - "https://lab.machaka.net/machines (the homelab tool: /, /jobs, /server, /acer, /pc, /apps, /apps/<namespace>/<app>, /network, /alarms)"
     - "PC report intake: NodePort 30881 (home network, token in Secret tools/lab-intake)"
@@ -283,7 +285,7 @@
   code:
     repo: C:\Users\Moudimash99\Documents\Coding\Infra\lab
     branch: main
-    deployed: "1c1395f (tag 2026-11-24-answers2, built from a clean export of that commit: f55210f's Taste Match plus the homelab tool, all its pages; Infra/lab is a folder, not a repo of its own, so status.py does not compare it)"
+    deployed: "880a2ef (tag 2026-11-28-open, built by lab/build.sh from a clean lab/ at that commit: 8366272's sites plus the open Deals name; Infra/lab is a folder, not a repo of its own, so status.py does not compare it)"
   deploy: "From the PC, Infra root: `sh lab/build.sh TAG` (builds on the server, imports on the Acer through the PC), set the tag in lab.yaml, apply."
   check: "Readiness/liveness GET /healthz on :8080; Prometheus scrapes :8081/metrics (pod annotations); Homepage Pipelines tiles read /api/summary/*"
   probes:
@@ -291,7 +293,8 @@
     - {k8s: tools/Deployment/lab}
   drift: []
   notes:
-    - "Taste Match's Find yours (since 2026-11-24, sources/visitors.py): anyone's BGG username -> their rated games from BGG's API -> score.py in a child process -> results in lab.db for a day. One job at a time, 20 waiting, 60 new names an hour; visitors deleted after a day. Still behind Cloudflare Access: TM_OPEN_HOSTS in lab.yaml (empty) would serve only the visitor pages on a name without a login (access.open_path); choosing that name is the owner's decision."
+    - "Taste Match's Find yours (since 2026-11-24, sources/visitors.py): anyone's BGG username -> their rated games from BGG's API -> score.py in a child process -> results in lab.db for a day. One job at a time, 20 waiting, 60 new names an hour; visitors deleted after a day. Open since 2026-11-28 (user: a recruiter visits; open Taste Match and Deals) on tastematch-public.machaka.net (TM_OPEN_HOSTS: only the visitor pages, access.open_path); tastematch.machaka.net stays behind Cloudflare Access with the owner's pages."
+    - "Deals without a login since 2026-11-28 on deals-public.machaka.net (DEALS_OPEN_HOSTS, lab 880a2ef): /, new, drops, bundles, games, game/<id> and box art; /status and /file/* answer 404 there (their errors name internal addresses). deals.machaka.net stays behind Access. Both public names are reached through the wildcard DNS record and are not in the Access application; to close them, empty the two variables in lab.yaml."
     - "The PC side runs since 2026-11-23: scheduled task `lab-report` (every 10 minutes, lab/pc-report/install.ps1) with %USERPROFILE%\\.lab-token and the Secret tools/lab-intake. It reports only what runs on the PC: Disabled tasks (the archiver, moved to the Acer) and Free Motion (moved to the server, marked by %USERPROFILE%\\.fm-moved.json) are left out."
   menu:
     title: Lab sites

@@ -11,6 +11,9 @@
 # progress, clip cache) is /srv/apps/lab.
 # The PC posts its jobs' status to port 8081 (NodePort 30881, home network only), token in Secret lab-intake;
 # Prometheus reads them back from 8081/metrics for Grafana's PC dashboard.
+# Without a login (user, 2026-11-28, for a recruiter's visit): tastematch-public.machaka.net (Taste Match's visitor
+# pages only, TM_OPEN_HOSTS) and deals-public.machaka.net (the deal pages only, no Status, DEALS_OPEN_HOSTS). Those
+# names are not in the Access application on purpose; the gate serves nothing else on them (lab/app/access.py).
 # Build: sh lab/build.sh TAG, then set the image tag below and apply.
 apiVersion: v1
 kind: ServiceAccount
@@ -89,7 +92,7 @@ spec:
       priorityClassName: homelab-critical
       containers:
         - name: lab
-          image: docker.io/library/lab:2026-11-25-feeding
+          image: docker.io/library/lab:2026-11-28-open
           imagePullPolicy: Never
           ports:
             - { name: http, containerPort: 8080 }
@@ -101,6 +104,9 @@ spec:
             - { name: ACCESS_AUD, value: "8209dd48ce99a02ac8c20f6195860c5dae30315d4361346cfcc8a8f0e56b2e9e" }
             # A name in that application: the others sign in through its login (lab/app/access.py).
             - { name: ACCESS_BRIDGE, value: lab.machaka.net }
+            # Names served without a login (see the top). Empty them to close the public pages again.
+            - { name: TM_OPEN_HOSTS, value: tastematch-public.machaka.net }
+            - { name: DEALS_OPEN_HOSTS, value: deals-public.machaka.net }
             - name: INTAKE_TOKEN
               # Without the Secret the intake refuses every report (401); the pages work either way.
               valueFrom: { secretKeyRef: { name: lab-intake, key: token, optional: true } }
@@ -185,6 +191,20 @@ spec:
             backend:
               service: { name: lab, port: { name: http } }
     - host: deals.machaka.net
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: lab, port: { name: http } }
+    - host: tastematch-public.machaka.net
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: lab, port: { name: http } }
+    - host: deals-public.machaka.net
       http:
         paths:
           - path: /
