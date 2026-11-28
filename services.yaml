@@ -137,7 +137,7 @@
   drift: []
   notes:
     - "Docker fallback on the server: container `boardxplorer` (image boardxplorer-boardxplorer), Exited (137) 3 weeks ago, restart no."
-    - "55e7ebe (PR #50: filters kept on back navigation, phone range controls) deployed on 2026-11-22. 6 of the 27 games tests fail, on 89d7eb7 too: they expect pages without a login (302 != 200)."
+    - "b0d2e1f deployed on 2026-11-28 (user: a recruiter visits, no login on the showcase): the search page is open to everyone, guarded by the per-IP limits and the BGG circuit breaker; Force Refresh (resync, rebuilds the shared cache) stays behind the login, which is at /games/login/ (no Sign In link for visitors). All 27 games tests pass. Before: 55e7ebe (PR #50, 2026-11-22)."
   menu:
     title: BoardXplorer
     icon: mdi-dice-multiple
