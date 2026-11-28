@@ -48,11 +48,11 @@ def _grid(ticks, y_of, x0, x1):
     return out
 
 
-def columns(points, *, height=150, title="", slot=1, unit=""):
+def columns(points, *, height=150, title="", slot=1, unit="", y_max=None):
     """One series of columns. points: [{"label": x label or "", "value": n, "tip": text}]."""
     if not points:
         return Markup('<p class="muted">No data yet.</p>')
-    top = max(p["value"] for p in points) or 1
+    top = y_max or max(p["value"] for p in points) or 1          # y_max: charts side by side on one scale
     ticks = nice_ticks(top, whole=all(float(p["value"]).is_integer() for p in points))
     x0, x1, y0, y1 = PAD_L, W - PAD_R, PAD_T, height - PAD_B
     y_of = lambda v: y1 - (y1 - y0) * v / ticks[-1]

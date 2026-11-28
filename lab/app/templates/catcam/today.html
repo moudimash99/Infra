@@ -40,6 +40,9 @@
         {{ kpi("Moments " ~ word, flash.moments, per | join(" · "), "film", href=R ~ "/flashes/" ~ flash.day) }}
         {{ kpi("Flash", flash.length, ("up to " ~ (flash.built | clock)) if flash.partial and flash.built else ("built " ~ (flash.built | ago) if flash.built else ""), "clock", href=R ~ "/flashes/" ~ flash.day) }}
       {% endif %}
+      {% if food %}{% for c in food.cats %}
+        {{ kpi(c ~ " at the bowl", "%.1f" | format(food.windows[0].cats[c].seconds / 60), "24 h up to " ~ food.end_label, "utensils", " min", href=R ~ "/food") }}
+      {% endfor %}{% endif %}
       {% for c in cards %}
         {{ kpi(c.cat, "%.2f" | format(c.kg), "weighed " ~ days_ago(c.ts), "scale", " kg", href=R ~ "/weight") }}
       {% endfor %}

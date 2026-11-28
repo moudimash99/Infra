@@ -139,3 +139,34 @@ def test_tile(offline):
     from app import summary
     out = summary.catcam()
     assert out["flash"].endswith("2 moments, 10 s") and out["monitor"] == "paused" and out["weighed"].endswith("days ago")
+
+
+def test_food(tmp_path, monkeypatch, offline):
+    """Time at the bowl: totals count back from the last measurement, a missing day is never 0, pauses don't count."""
+    folder = tmp_path / "food"
+    monkeypatch.setattr(cats, "FLASH", str(folder))
+    assert cats.food() is None and "Nothing measured yet" in offline.get("/food").text
+    today = dt.datetime.now(TZ).date()
+
+    def at(back, hour):
+        return cats._midnight(today - dt.timedelta(days=back)) + hour * 3600
+
+    def day(back, video=True, **fed):
+        _write_flash(folder, (today - dt.timedelta(days=back)).isoformat(), [], video=video,
+                     feeding={c: fed.get(c, {"seconds": 0, "visits": []}) for c in cats.CATS})
+
+    day(4, Simba={"seconds": 600, "visits": [[at(4, 20), at(4, 20) + 600]]})
+    day(2, Nala={"seconds": 60, "visits": [[at(2, 10), at(2, 10) + 120]]})
+    day(1, video=False, Simba={"seconds": 300, "visits": [[at(1, 2), at(1, 2) + 100], [at(1, 23), at(1, 23) + 200]]})
+    f = cats.food(now=at(0, 12))
+    assert abs(f["end"] - at(0, 0)) < 1 and not f["late"] and cats.food(now=at(-2, 0))["late"]
+    w24, w48, w72, week = [w["cats"] for w in f["windows"]]
+    assert w24["Simba"] == {"seconds": 300, "visits": 2} and w24["Nala"]["visits"] == 0
+    assert w48["Nala"] == {"seconds": 60, "visits": 1}            # two minutes there, one of them at the bowl
+    assert week["Simba"]["seconds"] == 900
+    assert [bool(w["note"]) for w in f["windows"]] == [False, False, True, True]
+    assert [d["measured"] for d in f["days"]] == [True, True, False, True]
+    text = offline.get("/food").text
+    for word in ["48 hours", "7 days", "Not measured", "measuring began", "5.0 min", "Not grams"]:
+        assert word in text, word
+    assert "Simba at the bowl" in offline.get("/").text

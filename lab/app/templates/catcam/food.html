@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% from "_m.html" import page_head, section_head, empty, alert %}
+{% block title %}Food · Cat cam{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/catcam.css?v={{ STATIC_V }}">{% endblock %}
+{% block main %}
+{{ page_head("Food", "Time at the bowl, seen by the camera. Not grams: a cat can stand there without eating, and a visit can be missed.") }}
+{% if food %}
+{% if food.late %}{{ alert("The last measurement stops at " ~ food.end_label ~ ", so the totals below end there too.", "warn") }}{% endif %}
+<section class="section">
+  {{ section_head("Lately", sub="Counting back from the last measurement, " ~ food.end_label ~ ". New ones come after 00:20 and 19:20.") }}
+  <div class="card flush"><div class="table-wrap"><table class="table">
+    <thead><tr><th>Last</th>{% for c in food.cats %}<th class="r">{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for w in food.windows %}
+      <tr><td>{{ w.label }}{% if w.note %}<div class="xs muted">{{ w.note }}</div>{% endif %}</td>
+        {% for c in food.cats %}<td class="r nowrap"><b>{{ "%.1f" | format(w.cats[c].seconds / 60) }} min</b><div class="xs muted">{{ w.cats[c].visits }} visit{{ "s" if w.cats[c].visits != 1 }}</div></td>{% endfor %}</tr>
+    {% endfor %}</tbody>
+  </table></div></div>
+</section>
+
+<section class="section">
+  {{ section_head("Minutes a day") }}
+  <div class="grid md-2 gap-lg">{% for c in food.cats %}<article class="card"><h3>{{ c }}</h3><div class="chart-box">{{ food.charts[c] }}</div></article>{% endfor %}</div>
+</section>
+
+<section class="section">
+  {{ section_head("Day by day", sub="Tap a day for its flash.") }}
+  <div class="card flush"><div class="table-wrap"><table class="table">
+    <thead><tr><th>Day</th>{% for c in food.cats %}<th class="r">{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for d in food.days %}
+      <tr><td>{% if d.has_flash %}<a href="{{ R }}/flashes/{{ d.day }}">{{ d.near or d.label }}</a>{% else %}{{ d.near or d.label }}{% endif %}{% if d.note %}<div class="xs muted">{{ d.note }}</div>{% endif %}</td>
+        {% for c in food.cats %}<td class="r nowrap">{% if d.measured %}{{ "%.1f" | format(d.cats[c].seconds / 60) }} min<div class="xs muted">{{ d.cats[c].visits | length }} visit{{ "s" if d.cats[c].visits | length != 1 }}</div>{% else %}-{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}</tbody>
+  </table></div></div>
+</section>
+{% else %}
+<div class="card">{{ empty("Nothing measured yet", "The time at the bowl is measured with each flash of the day.", "utensils") }}</div>
+{% endif %}
+{% endblock %}

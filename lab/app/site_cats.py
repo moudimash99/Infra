@@ -3,6 +3,7 @@
   /                 today: the flash of the day, the camera now, today's numbers and frames
   /flashes          every flash so far; /flashes/<day> one of them with its moments
   /camera           the camera now, any moment of the last 14 days, an hour-by-hour day, Frigate's detections
+  /food             time at the bowl per cat: the last 24 h, 48 h, 3 and 7 days, and day by day
   /weight           each cat's weight, trend and weigh-ins
   /status           the jobs behind the site (flash, feeding monitor), Frigate, the monitor's runs
 
@@ -30,7 +31,7 @@ from .sources import cats, k8s
 from .web import page, site
 
 app = site("catcam", [("/", "Today", "home"), ("/flashes", "Flashes", "film"), ("/camera", "Camera", "camera"),
-                      ("/weight", "Weight", "scale"), ("/status", "Status", "gauge")])
+                      ("/food", "Food", "utensils"), ("/weight", "Weight", "scale"), ("/status", "Status", "gauge")])
 FLASH = cats.FLASH
 DAY = cats.DAY
 JOBS = {"cat-flash": ("Flash of the day", "Looks through the day's recordings with the cats' own model and stitches "
@@ -115,7 +116,7 @@ def today(request: Request, day: str = "", at: str = ""):
     hour = now_ts - now_ts % 3600
     frames = [hour - 3600 * i for i in range(12) if now_ts - (hour - 3600 * i) > 60]
     w, cards = _weights()
-    return page(request, "catcam/today.html", flash=all_flash[0] if all_flash else None, others=all_flash[1:],
+    return page(request, "catcam/today.html", flash=all_flash[0] if all_flash else None, others=all_flash[1:], food=cats.food(),
                 now_ts=now_ts, frames=frames, weights=w, cards=cards,
                 today_words=cats.day_words(dt.datetime.now(TZ).date().isoformat()),
                 next_build=schedule_words((_cron("cat-flash") or {}).get("schedule", ""))[1])
@@ -178,6 +179,25 @@ def camera(request: Request, day: str = "", at: str = ""):
                 at_value=dt.datetime.fromtimestamp(look or now_ts - 3600, TZ).strftime("%Y-%m-%dT%H:%M"),
                 at_min=dt.datetime.fromtimestamp(now_ts - (cats.KEEP_DAYS - 1) * 86400, TZ).strftime("%Y-%m-%dT00:00"),
                 at_max=dt.datetime.fromtimestamp(now_ts, TZ).strftime("%Y-%m-%dT%H:%M"))
+
+
+@app.get("/food", response_class=HTMLResponse)
+def food(request: Request):
+    f = cats.food()
+    if f:
+        every = list(reversed(f["days"]))
+        f["charts"] = {}
+        top = max(round(d["cats"][c]["seconds"] / 60, 1) for d in every for c in cats.CATS)
+        for slot, c in enumerate(cats.CATS, start=1):
+            points = []
+            for i, d in enumerate(every):
+                minutes = round(d["cats"][c]["seconds"] / 60, 1)
+                tip = f"{d['label']}: " + (f"{minutes} min" if d["measured"] else "not measured")
+                points.append({"value": minutes, "tip": tip + (f" ({d['note']})" if d["measured"] and d["note"] else ""),
+                               "label": d["label"] if len(every) <= 5 or i % max(1, len(every) // 5) == 0 else ""})
+            f["charts"][c] = charts.columns(points, title=f"{c}, minutes at the bowl a day", slot=slot, unit=" min",
+                                            y_max=top)
+    return page(request, "catcam/food.html", food=f)
 
 
 @app.get("/weight", response_class=HTMLResponse)

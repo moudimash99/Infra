@@ -106,6 +106,79 @@ def flashes(limit=60):
     return [f for f in (flash(d) for d in flash_days()[:limit]) if f]
 
 
+# ---- time at the bowl ------------------------------------------------------------------------------------------
+
+FOOD_WINDOWS = ((24, "24 hours"), (48, "48 hours"), (72, "3 days"), (168, "7 days"))
+
+
+def _midnight(d):
+    return dt.datetime(d.year, d.month, d.day, tzinfo=TZ).timestamp()
+
+
+def food(now=None, limit=60):
+    """Each cat's time at the bowl, from every flash's "feeding": totals counting back from the end of the last
+    measurement, and day by day, newest first. A day without it is "not measured", never 0. None before the first."""
+    now = now or time.time()
+    try:
+        names = sorted(n[:-5] for n in os.listdir(FLASH) if n.endswith(".json") and DAY.fullmatch(n[:-5]))
+    except FileNotFoundError:
+        return None
+    got, cut = {}, len(names) > limit
+    for name in names[-limit:]:
+        try:
+            with open(os.path.join(FLASH, name + ".json"), encoding="utf-8") as f:
+                meta = json.load(f)
+        except (OSError, ValueError):
+            continue
+        fed = meta.get("feeding")
+        if not isinstance(fed, dict):
+            continue
+        d = dt.date.fromisoformat(name)
+        stop = _midnight(d + dt.timedelta(days=1))
+        got[name] = {"end": min(stop, meta.get("built") or stop), "partial": bool(meta.get("partial")),
+                     "cats": {c: {"seconds": (fed.get(c) or {}).get("seconds") or 0,
+                                  "visits": (fed.get(c) or {}).get("visits") or []} for c in CATS},
+                     "has_flash": os.path.exists(os.path.join(FLASH, name + ".mp4"))}
+    if not got:
+        return None
+    first, last = min(got), max(got)
+    end = got[last]["end"]
+    days, d = [], dt.date.fromisoformat(last)
+    while d.isoformat() >= first:
+        name, m = d.isoformat(), got.get(d.isoformat())
+        near, _, label = day_words(name, dt.datetime.fromtimestamp(now, TZ).date())
+        if not m:
+            note = "Not measured"
+        elif name == first and not cut:
+            note = "Only part of the day: measuring began"
+        else:
+            note = f"Up to {dt.datetime.fromtimestamp(m['end'], TZ):%H:%M}" if m["partial"] else ""
+        days.append({"day": name, "near": near, "label": label, "note": note, "measured": bool(m),
+                     "day_end": _midnight(d + dt.timedelta(days=1)),
+                     **(m or {"has_flash": False, "cats": {c: {"seconds": 0, "visits": []} for c in CATS}})})
+        d -= dt.timedelta(days=1)
+    windows = []
+    for hours, label in FOOD_WINDOWS:
+        since, total = end - hours * 3600, {c: {"seconds": 0.0, "visits": 0} for c in CATS}
+        for day in got.values():
+            for c, v in day["cats"].items():
+                # A visit's times span its short pauses, "seconds" doesn't: each visit counts in proportion.
+                span = sum(b - a for a, b in v["visits"])
+                for a, b in v["visits"]:
+                    inside = min(b, end) - max(a, since)
+                    if inside > 0:
+                        total[c]["visits"] += 1
+                        total[c]["seconds"] += inside * v["seconds"] / span
+        # A day that was partly measured (the first, or one whose last flash failed) or not at all, inside the window.
+        short = since < days[-1]["day_end"] or any(
+            x["day_end"] > since and (not x["measured"] or (x["partial"] and x["day"] != last)) for x in days)
+        windows.append({"hours": hours, "label": label, "cats": total,
+                        "note": "Not all of it was measured" if short else ""})
+    e = dt.datetime.fromtimestamp(end, TZ)
+    return {"cats": list(CATS), "windows": windows, "days": days, "end": end, "late": now - end > 26 * 3600,
+            "end_label": f"{e:%a} {e.day} {e:%b}, {e:%H:%M}"}
+
+
 def cats_words(cats):
     """['Nala', 'Simba'] -> 'Nala and Simba'."""
     return " and ".join(cats) if len(cats) <= 2 else ", ".join(cats[:-1]) + " and " + cats[-1]
