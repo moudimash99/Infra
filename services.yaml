@@ -134,6 +134,7 @@
   check: "Pod Ready (tcpSocket :8000, liveness after 60 s); Homepage siteMonitor http://boardxplorer.apps.svc"
   probes:
     - {k8s: apps/Deployment/boardxplorer}
+    - {http: "https://boardxplorer.machaka.net/games/", expect: [200]}
   drift: []
   notes:
     - "Docker fallback on the server: container `boardxplorer` (image boardxplorer-boardxplorer), Exited (137) 3 weeks ago, restart no."
@@ -291,6 +292,8 @@
   probes:
     - {pc_task: "\\lab-report"}
     - {k8s: tools/Deployment/lab}
+    - {http: "https://tastematch-public.machaka.net/find", expect: [200]}
+    - {http: "https://deals-public.machaka.net/", expect: [200]}
   drift: []
   notes:
     - "Taste Match's Find yours (since 2026-11-24, sources/visitors.py): anyone's BGG username -> their rated games from BGG's API -> score.py in a child process -> results in lab.db for a day. One job at a time, 20 waiting, 60 new names an hour; visitors deleted after a day. Open since 2026-11-28 (user: a recruiter visits; open Taste Match and Deals) on tastematch-public.machaka.net (TM_OPEN_HOSTS: only the visitor pages, access.open_path); tastematch.machaka.net stays behind Cloudflare Access with the owner's pages."
