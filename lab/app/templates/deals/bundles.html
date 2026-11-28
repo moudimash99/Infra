@@ -39,5 +39,5 @@
   <div class="card">{{ empty("Nothing to judge", "Bundles, special editions and played legacy copies show up here when one is listed.", "package") }}</div>
 {% endfor %}
 </div>
-{% if b and b.last_review %}<p class="small muted mt-4"><a href="{{ R }}/file/bundle-review">The last LLM review</a> ({{ b.last_review | ago }}) · <a href="{{ R }}/file/review-packet">what it was asked</a></p>{% endif %}
+{% if b and b.last_review and not OPEN %}<p class="small muted mt-4"><a href="{{ R }}/file/bundle-review">The last LLM review</a> ({{ b.last_review | ago }}) · <a href="{{ R }}/file/review-packet">what it was asked</a></p>{% endif %}
 {% endblock %}

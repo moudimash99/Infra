@@ -37,7 +37,8 @@
 </div></header>
 <main>
 {% block main %}{% endblock %}
-{% if OPEN %}<footer class="app-foot"><span>{{ site.name }} · scores read from YouTube reviews · game data from <a href="https://boardgamegeek.com">BoardGameGeek</a></span><a href="{{ R }}/about">How it works</a></footer>
+{% if OPEN and site.key == "deals" %}<footer class="app-foot"><span>{{ site.name }} · listings from <a href="https://www.okkazeo.com">Okkazeo</a> · game data from <a href="https://boardgamegeek.com">BoardGameGeek</a></span></footer>
+{% elif OPEN %}<footer class="app-foot"><span>{{ site.name }} · scores read from YouTube reviews · game data from <a href="https://boardgamegeek.com">BoardGameGeek</a></span><a href="{{ R }}/about">How it works</a></footer>
 {% else %}<footer class="app-foot"><span>{{ site.name }} · read {{ now() | ago }}</span><a href="{{ LAB_URL }}">Machaka lab</a></footer>{% endif %}
 </main>
 <nav class="tabbar" aria-label="{{ site.name }}">

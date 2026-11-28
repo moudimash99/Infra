@@ -214,6 +214,10 @@ INTERNAL_HOSTS = {"lab.tools.svc", "lab.tools.svc.cluster.local"}   # Homepage's
 OPEN_HOSTS = {h.strip().lower() for h in os.environ.get("TM_OPEN_HOSTS", "").split(",") if h.strip()}
 OPEN_PATHS = re.compile(r"/(find|about|discover|for-you|u/[^/]+(/status)?|img/\d+-[sml]\.jpg|static/[\w./-]+"
                         r"|reviewers/[\w-]{1,20}:[\w.-]{1,60})")
+# Deals without a login (DEALS_OPEN_HOSTS, empty = none): the deal pages and box art only. Status and the run's files
+# (/status, /file/...) stay behind the login, like any page added later until it is listed here.
+DEALS_OPEN_HOSTS = {h.strip().lower() for h in os.environ.get("DEALS_OPEN_HOSTS", "").split(",") if h.strip()}
+DEALS_OPEN_PATHS = re.compile(r"/(|new|drops|bundles|games|game/\d+|img/\d+-[sml]\.jpg|static/[\w./-]+)")
 VISITOR_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.\- ]{1,39}")     # as sources/visitors.NAME
 
 
@@ -249,6 +253,11 @@ class AccessGate:
         self.app = app
 
     async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and _host(_header(scope, b"host")) in DEALS_OPEN_HOSTS:
+            path = scope.get("path", "")
+            if not DEALS_OPEN_PATHS.fullmatch(path) or "/.." in path:
+                return await _send(send, 404, [(b"content-type", b"text/plain; charset=utf-8")], b"Not found")
+            return await self.app(scope, receive, send)
         if scope["type"] == "http" and _host(_header(scope, b"host")) in OPEN_HOSTS:
             path, qs = scope.get("path", ""), scope.get("query_string", b"").decode("latin-1")
             if path == "/":

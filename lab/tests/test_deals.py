@@ -165,3 +165,30 @@ def test_pages_render(bgf_dir, tmp_path, monkeypatch):
     assert client.get("/file/nope").status_code == 404
     tiles = summary.deals()
     assert tiles["deals"] == "1" and tiles["new"] == "1" and tiles["bundles"] == "1"
+
+
+def test_open_name_shows_deals_only(bgf_dir, tmp_path, monkeypatch):
+    """Deals without a login (access.DEALS_OPEN_HOSTS): the deal pages, never Status, the run's files or other sites."""
+    from starlette.applications import Starlette
+    from starlette.routing import Host
+    from starlette.testclient import TestClient
+    from app import access, site_deals, store
+    monkeypatch.setattr(store, "LAB_DB", str(tmp_path / "lab.db"))
+    store.init()
+    monkeypatch.setattr(bgf, "run", Fixed({"steps": [], "detail": None, "deal_log": [], "runs": [], "cron": None}))
+    access.DEALS_OPEN_HOSTS.add("deals-open.test")
+    try:
+        o = TestClient(access.AccessGate(Starlette(routes=[Host("deals-open.test", app=site_deals.app)])),
+                       base_url="https://deals-open.test")
+        for path in ["/", "/new", "/drops", "/bundles", "/games", "/game/1"]:
+            r = o.get(path, follow_redirects=False)
+            assert r.status_code == 200, path
+            assert 'href="/status"' not in r.text and "/file/" not in r.text and "Other sites" not in r.text, path
+        for path in ["/status", "/file/digest", "/file/bundle-review", "/api/summary/deals", "/static/../access.py"]:
+            assert o.get(path, follow_redirects=False).status_code == 404, path
+        # any other name still needs the login
+        closed = TestClient(access.AccessGate(Starlette(routes=[Host("deals.machaka.net", app=site_deals.app)])),
+                            base_url="https://deals.machaka.net")
+        assert closed.get("/", follow_redirects=False).status_code in (302, 403)
+    finally:
+        access.DEALS_OPEN_HOSTS.discard("deals-open.test")

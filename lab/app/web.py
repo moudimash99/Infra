@@ -18,7 +18,7 @@ from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 
 from . import charts, fmt
-from .access import DEV, OPEN_HOSTS
+from .access import DEALS_OPEN_HOSTS, DEV, OPEN_HOSTS
 from .config import TZ
 
 OPEN_NAV = [("/find", "Find yours", "search"), ("/discover", "Discover", "trending-up"), ("/about", "How it works", "info")]
@@ -72,9 +72,11 @@ def page(request, name, active=None, **ctx):
     section the URL is in)."""
     site_ = request.app.state.site
     host = (request.headers.get("host") or "").split(":")[0].lower().rstrip(".")
-    is_open = host in OPEN_HOSTS
-    if is_open:   # a name without a login: only the public pages in the nav (access.open_path lets nothing else in)
+    is_open = host in OPEN_HOSTS or host in DEALS_OPEN_HOSTS
+    if host in OPEN_HOSTS:   # a name without a login: only the public pages in the nav (access.open_path lets nothing else in)
         site_ = {**site_, "nav": OPEN_NAV}
+    elif host in DEALS_OPEN_HOSTS:   # Deals without a login: everything but Status (access.DEALS_OPEN_PATHS)
+        site_ = {**site_, "nav": [n for n in site_["nav"] if n[0] != "/status"]}
     root = request.scope.get("root_path", "").rstrip("/")
     path = request.url.path
     rel = (path[len(root):] if root and path.startswith(root) else path) or "/"

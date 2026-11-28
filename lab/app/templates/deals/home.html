@@ -85,13 +85,13 @@
 {% set detail = run.data.detail %}
 {% set failed = (detail.steps | selectattr("failed") | list) if detail and detail.steps else [] %}
 {% set last = run.data.runs | first if run.data.runs else none %}
-<section class="section">
+{% if not OPEN %}<section class="section">
   <a class="card statusline" href="{{ R }}/status">
     <span class="ic">{{ icon("gauge") }}</span>
     <span class="body"><b>{% if last %}Last run {{ last.start | ago }}{% else %}No run in Kubernetes' history{% endif %}</b>
       <span class="meta">{% if failed %}{{ failed | length }} step{{ "s" if failed | length > 1 }} failed: {{ failed | map(attribute="label") | join(", ") }}{% else %}Every step went through{% endif %}</span></span>
     {{ icon("chevron-right", "chev") }}
   </a>
-</section>
+</section>{% endif %}
 {% endif %}
 {% endblock %}
