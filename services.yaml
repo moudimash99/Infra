@@ -286,7 +286,7 @@
   code:
     repo: C:\Users\Moudimash99\Documents\Coding\Infra\lab
     branch: main
-    deployed: "23d56a2 (tag 2026-11-28-food, built by lab/build.sh from a clean lab/ at that commit: adds Cat cam's Food page, each cat's time at the bowl over several days, from cat-flash's feeding data; Infra/lab is a folder, not a repo of its own, so status.py does not compare it)"
+    deployed: "c38a218 (tag 2026-11-28-eating, built by lab/build.sh from a clean lab/ at that commit: Cat cam's Food page shows each cat's eating time and plays every visit, from cat-mail's data; Infra/lab is a folder, not a repo of its own, so status.py does not compare it)"
   deploy: "From the PC, Infra root: `sh lab/build.sh TAG` (builds on the server, imports on the Acer through the PC), set the tag in lab.yaml, apply."
   check: "Readiness/liveness GET /healthz on :8080; Prometheus scrapes :8081/metrics (pod annotations); Homepage Pipelines tiles read /api/summary/*"
   probes:
@@ -681,6 +681,40 @@
 # ---------------------------------------------------------------------------------------------------------------
 # Tools
 # ---------------------------------------------------------------------------------------------------------------
+
+- name: cat-mail
+  what: "Every morning: how long Simba and Nala ate yesterday (a rough estimate from the camera), then an email to the owner with that and the flash of the day attached."
+  kind: scheduled-job
+  system: cats
+  lifecycle: production
+  depends_on: [frigate, cat-camera-jobs]
+  runs: "k8s tools/CronJob cat-mail on acer-laptop (in tools for the Secret alert-smtp)"
+  manifest: Infra/k8s/tools/cat-mail.yaml
+  image: "cat-monitor:2026-11-10a (cat-flash's image: Python, OpenCV, ffmpeg); the code is the manifest's ConfigMap"
+  schedule: "30 7 * * * Europe/Paris (startingDeadlineSeconds 4 h, 90 min limit, no retry: never two emails)"
+  url: "none (https://catcam.machaka.net/food shows the numbers and plays the visits)"
+  data:
+    - "hostPath /srv/apps/cat-monitor/eating on the Acer: <day>.json, model.npz, eye/ (days checked by eye), training/ (labels and train.py; not in git, made from pictures of the home)"
+    - "read-only: /srv/apps/cat-monitor/flash, /var/lib/frigate/media/recordings; Secret tools/alert-smtp"
+  code:
+    repo: "none of its own: ConfigMap cat-mail in the manifest"
+    branch: null
+    version_check: none (the code is in the manifest)
+  deploy: "Edit the ConfigMap in cat-mail.yaml, commit, push (Flux applies it). A new model: train.py on the PC, copy model.npz to the hostPath."
+  check: "A good run within 26 h; a failed measurement still sends the email, then fails the Job (alert JobFailed)."
+  probes:
+    - {k8s: tools/CronJob/cat-mail, max_age_h: 26}
+  drift: []
+  notes:
+    - "Made 2026-11-28 (user: how much was actual eating, watchable on the site, emailed daily with the flash). Labelled by eye: 923 pictures, one per 10 s a cat was near the feeder, 26 Nov 19:28 to 28 Nov 19:28. Simba 56.5 min, Nala 21.3; cat-flash's own time at the bowl said 29.3 and 12.1, and only a third of it fell on real eating: its rule takes the bottom of the cat's box for its feet, which fails from above."
+    - "How rough: each full day left out of training in turn, Simba 29 min against 25 and 18 against 23, Nala 20 against 11 and 6 against 6. The setting was chosen on those same two days, so a new day can be worse."
+    - "The feeder's lid (with the tag) sits turned round since 26 Nov 23:16 (LID_TURNED=1); turned back, the estimate needs LID_TURNED=0."
+    - "Cost on the Acer: about 13 min a day of one niced thread, 241 MB seen (books 256Mi), rank batch-low."
+  menu:
+    title: Cat mail
+    icon: mdi-email-outline
+    href: https://catcam.machaka.net/food
+    description: Eating time and the flash, every morning
 
 - name: portainer
   what: Web UI for the cluster and for Docker on the server.

@@ -1,0 +1,383 @@
+# cat-mail: every morning at 07:30, how long Simba and Nala ate yesterday, then an email with that and the flash of the
+# day attached (asked for by the user on 2026-11-28). The numbers also go to catcam.machaka.net/food.
+#  - Data in hostPath /srv/apps/cat-monitor/eating on the Acer: <day>.json, model.npz (not in this repo: trained on
+#    pictures of the home), eye/ (days checked by eye), training/ (the labels and train.py).
+#  - The estimate is rough (the code's header says how rough). It reads Frigate's sightings and recordings.
+#  - The same Gmail sender as the alerts (Secret alert-smtp: user, password, to). Image: cat-flash's.
+#  - Rank batch-low: waits for room on the Acer, never pushes anyone out. One thread, niced, some minutes a day.
+# If measuring fails the email still goes out and says so, then the Job fails.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cat-mail
+  namespace: tools
+data:
+  eating.py: |
+    """Yesterday's eating per cat, then the morning email with the flash of the day.
+
+    How: every 10 seconds that Frigate has a cat's box near the feeder, the picture around the feeder's tag goes through a
+    small classifier per cat (model.npz: PCA and an SVM in numpy, trained on 923 pictures of 26-28 Nov 2026 labelled by
+    eye). Each full day left out of training in turn: Simba 29 min against 25 by eye and 18 against 23, Nala 20 against 11
+    and 6 against 6. A rough estimate, then: about a fifth off for Simba, up to double for Nala, who eats less.
+    Head down in a bowl counts, not
+    sitting beside it. An estimate: it can't see food. Writes OUT/<day>.json: per cat seconds and visits.
+    The lid with the tag sits turned round since 26 Nov 2026 (LID_TURNED=1); if it is put back, set LID_TURNED=0.
+
+      python eating.py               measure yesterday, then send the email
+      python eating.py --day D       another day;  --no-mail: measure only
+    """
+    import argparse
+    import bisect
+    import datetime as dt
+    import html
+    import json
+    import math
+    import os
+    import smtplib
+    import subprocess
+    import sys
+    import tempfile
+    import time
+    import urllib.request
+    from email.message import EmailMessage
+    from zoneinfo import ZoneInfo
+
+    import cv2
+    import numpy as np
+
+    TZ = ZoneInfo("Europe/Paris")
+    FRIGATE = os.environ.get("FRIGATE_URL", "http://192.168.1.93:5000").rstrip("/")
+    RECORDINGS = os.environ.get("FRIGATE_RECORDINGS", "/recordings")
+    OUT = os.environ.get("EATING_DIR", "/data/eating")
+    FLASH = os.environ.get("FLASH_DIR", "/data/flash")
+    SITE = "https://catcam.machaka.net"
+    CATS = ("Nala", "Simba")
+    LOOSE = -0.35                      # counts a little below the SVM's own line: that one misses almost half of Simba's eating
+    STEP, GAP, NEAR = 10, 60, 1.6      # seconds a picture; a visit's longest pause; tag-widths from the tag
+    TURNED = os.environ.get("LID_TURNED", "1") == "1"
+    W, H = 2560, 1440
+
+
+    def midnight(d):
+        return dt.datetime.combine(d, dt.time(), TZ).timestamp()
+
+
+    # ---- what the classifier sees ----------------------------------------------------------------------------------
+
+    _det = None
+
+
+    def find_tag(frame):
+        """(x, y, side, angle of the tag's top) of the feeder's tag 0, or None."""
+        global _det
+        if _det is None:
+            p = cv2.aruco.DetectorParameters()
+            p.polygonalApproxAccuracyRate, p.adaptiveThreshWinSizeStep = 0.05, 3
+            p.maxErroneousBitsInBorderRate, p.errorCorrectionRate = 0.5, 0.8
+            _det = cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_1000), p)
+        corners, ids, _ = _det.detectMarkers(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY))
+        for c, i in zip(corners, np.ravel(ids) if ids is not None else []):
+            if int(i) == 0:
+                q = c[0]
+                x, y = q.mean(0)
+                v = (q[0] + q[1]) / 2 - q.mean(0)
+                return float(x), float(y), float(np.linalg.norm(q[0] - q[1])), math.degrees(math.atan2(v[1], v[0]))
+        return None
+
+
+    def picture(frame, tag, turned):
+        x, y, s, a = tag
+        m = cv2.getRotationMatrix2D((x, y), a + 90 + (180 if turned else 0), 64 / (5.6 * s))
+        m[:, 2] += np.array([32, 32]) - np.array([x, y])
+        g = cv2.warpAffine(frame, m, (64, 64), flags=cv2.INTER_AREA)
+        lab = cv2.cvtColor(g, cv2.COLOR_BGR2LAB).astype(np.float32)
+        lab[..., 0] = (lab[..., 0] - lab[..., 0].mean()) / (lab[..., 0].std() + 8) * 20
+        gy, gx = np.gradient(cv2.cvtColor(g, cv2.COLOR_BGR2GRAY).astype(np.float32))      # edge directions per 8 x 8 cell
+        bins = (np.degrees(np.arctan2(gy, gx)) % 180 // 30).astype(int).clip(0, 5)
+        cells = np.zeros((8, 8, 6), np.float32)
+        np.add.at(cells, (np.arange(64)[:, None] // 8, np.arange(64)[None] // 8, bins), np.hypot(gx, gy))
+        blocks = np.concatenate([cells[:-1, :-1], cells[1:, :-1], cells[:-1, 1:], cells[1:, 1:]], -1)
+        hog = blocks / np.sqrt((blocks ** 2).sum(-1, keepdims=True) + 1e-3)
+        return np.r_[cv2.resize(lab, (20, 20), interpolation=cv2.INTER_AREA).ravel(), hog.ravel() * 25]
+
+
+    def boxes(events, t):
+        """[(cat, x0, y0, x1, y1) in pixels] at time t, from the nearest point of Frigate's path."""
+        out = []
+        for e in events:
+            if e["start_time"] <= t <= (e.get("end_time") or 9e12):
+                d = e["data"]
+                x, y, w, h = d["box"][:4]
+                p = d.get("path_data") or []
+                if p:
+                    (cx, cy), _ = min(p, key=lambda q: abs(q[1] - t))[:2]
+                    x, y = cx - w / 2, cy - h
+                out.append((e["label"], x * W, y * H, (x + w) * W, (y + h) * H))
+        return out
+
+
+    def off(b, x, y):
+        return math.hypot(max(b[0] - x, 0, x - b[2]), max(b[1] - y, 0, y - b[3]))
+
+
+    def where(found, cat, tag, turned):
+        """Where the cat's box is, in tag-widths: its middle, how near each bowl and the tag, its size."""
+        mine = [b[1:] for b in found if b[0] == cat]
+        if not mine:
+            return [0] * 9
+        x, y, s, a = tag
+        th, sg = math.radians(a), -1 if turned else 1
+        b = min(mine, key=lambda q: off(q, x, y))
+        dx, dy = ((b[0] + b[2]) / 2 - x) / s, ((b[1] + b[3]) / 2 - y) / s
+        ds = [off(b, x + s * (sg * .7 * math.cos(th) - k * 1.1 * math.sin(th)),
+                  y + s * (sg * .7 * math.sin(th) + k * 1.1 * math.cos(th))) / s for k in (1, -1)]
+        return [1, sg * (dx * math.cos(th) + dy * math.sin(th)), -dx * math.sin(th) + dy * math.cos(th),
+                math.exp(-min(ds) * 2), math.exp(-ds[0] * 2), math.exp(-ds[1] * 2), math.exp(-off(b, x, y) / s * 2),
+                (b[2] - b[0]) / s, (b[3] - b[1]) / s]
+
+
+    def score(m, cat, pic, geo):
+        """The SVM's decision in plain numpy: 0 or more is eating."""
+        k = lambda n: m[f"{cat}_{n}"]
+        a = (((pic - k("mean")) / k("std")) - k("pmean")) @ k("pcs").T
+        z = np.r_[a / 20, (np.asarray(geo) - k("gmean")) / k("gstd") * .6]
+        return float(k("coef") @ np.exp(-k("gamma") * ((k("sv") - z) ** 2).sum(1)) + k("bias") - k("thr"))
+
+
+    # ---- measuring a day -------------------------------------------------------------------------------------------
+
+    def get(path):
+        with urllib.request.urlopen(FRIGATE + path, timeout=90) as r:
+            return json.load(r)
+
+
+    def segment_files(a, b):
+        """[(start, file)] of the recordings on disk in [a, b), by their UTC folders."""
+        out, t = [], math.floor(a / 3600) * 3600
+        while t < b:
+            u = dt.datetime.fromtimestamp(t, dt.timezone.utc)
+            folder = os.path.join(RECORDINGS, f"{u:%Y-%m-%d}", f"{u:%H}", "living_room")
+            if os.path.isdir(folder):
+                out += [(t + int(n[:2]) * 60 + int(n[3:5]), os.path.join(folder, n)) for n in os.listdir(folder) if n.endswith(".mp4")]
+            t += 3600
+        return sorted(out)
+
+
+    def frame_at(files, starts, t):
+        i = bisect.bisect_right(starts, t) - 1
+        if i < 0 or t - starts[i] > 11:
+            return None
+        cap = cv2.VideoCapture(files[i][1])
+        cap.set(cv2.CAP_PROP_POS_MSEC, (t - starts[i]) * 1000)
+        ok, f = cap.read()
+        cap.release()
+        return f if ok and f is not None and f.shape[:2] == (H, W) else None
+
+
+    def measure(day, model):
+        a, b = midnight(day), midnight(day + dt.timedelta(days=1))
+        events = [e for e in get(f"/api/events?camera=living_room&labels=Simba,Nala&after={int(a) - 7200}&before={int(b)}"
+                                 "&limit=10000&include_thumbnails=0") if not e.get("false_positive")]
+        files = segment_files(a, b)
+        if not files:
+            raise SystemExit("no recordings of that day on disk: nothing written")
+        starts = [s for s, _ in files]
+        hits, last, looked = {c: [] for c in CATS}, (None, -1e18), 0
+        for t in np.arange(math.ceil(a / STEP) * STEP, b, STEP):
+            mid = float(t) + STEP / 2
+            found = [q for q in boxes(events, mid) if q[1] < .75 * W and q[3] > .42 * W and q[2] < .6 * H]
+            if not found:
+                continue
+            f = frame_at(files, starts, mid)
+            if f is None:
+                continue
+            tag = find_tag(f)
+            if tag:
+                last = (tag, mid)
+            elif mid - last[1] <= 900:
+                tag = last[0]
+            looked += 1
+            if not tag or min(off(q[1:], tag[0], tag[1]) for q in found) > NEAR * tag[2]:
+                continue
+            pic, all_boxes = picture(f, tag, TURNED), boxes(events, mid)
+            for c in CATS:
+                geo = where(all_boxes, c, tag, TURNED)        # only a cat Frigate itself sees within a tag-width of the tag
+                if geo[0] and geo[6] >= math.exp(-2) and score(model, c, pic, geo) >= LOOSE:
+                    hits[c].append(int(t))
+        cats = {}
+        for c, ts in hits.items():
+            visits = []
+            for t in ts:
+                if visits and t - visits[-1][1] <= GAP:
+                    visits[-1][1], visits[-1][2] = t + STEP, visits[-1][2] + STEP
+                else:
+                    visits.append([t, t + STEP, STEP])
+            cats[c] = {"seconds": STEP * len(ts), "visits": visits}      # a visit: start, end, seconds eating
+        by, eye = "estimate", os.path.join(OUT, "eye", day.isoformat() + ".json")
+        if os.path.exists(eye):         # the part of the day checked by eye stays as checked
+            seen = json.load(open(eye, encoding="utf-8"))
+            by = "eye until " + dt.datetime.fromtimestamp(seen["end"], TZ).strftime("%H:%M")
+            for c in CATS:
+                later = [v for v in cats[c]["visits"] if v[0] >= seen["end"]]
+                cats[c]["visits"] = seen["cats"][c]["visits"] + later
+                cats[c]["seconds"] = sum(v[2] for v in cats[c]["visits"])
+        return {"day": day.isoformat(), "start": a, "end": b, "by": by, "built": time.time(), "looked": looked,
+                "recorded_seconds": len(files) * 10, "cats": cats}
+
+
+    # ---- the email -------------------------------------------------------------------------------------------------
+
+    def minutes(s):
+        return f"{s / 60:.1f} min"
+
+
+    def mail(day, data, tmp):
+        e, when = html.escape, f"{day:%A} {day.day} {day:%B}"
+        msg = EmailMessage()
+        msg["Subject"] = f"Simba and Nala, {day:%a} {day.day} {day:%b}" + (
+            ": " + ", ".join(f"{c} {minutes(data['cats'][c]['seconds'])}" for c in CATS) if data else "")
+        msg["From"], msg["To"] = f"Cat cam <{os.environ['SMTP_USER']}>", os.environ["SMTP_TO"]
+        parts = [f"<h2 style='margin:0 0 8px'>{e(when)}</h2>"]
+        if data:
+            how = "checked by eye" if data["by"] == "eye" else (
+                "a rough estimate from the camera: about a fifth off for Simba, up to double for Nala"
+                + ("" if data["by"] == "estimate" else f" (checked by {data['by']})"))
+            parts.append(f"<p>Eating time, {how}. No grams. Tap a time to watch that visit.</p>")
+            for c in CATS:
+                v = data["cats"][c]
+                parts.append(f"<h3 style='margin:14px 0 4px'>{c}: {minutes(v['seconds'])}, {len(v['visits'])} "
+                             f"visit{'s' if len(v['visits']) != 1 else ''}</h3><p style='line-height:1.9'>")
+                parts.append(" &nbsp; ".join(
+                    f"<a href='{SITE}/media/clip/{max(a - 5, 0)}-{min(z + 5, a + 590)}.mp4'>"
+                    f"{dt.datetime.fromtimestamp(a, TZ):%H:%M}</a> {minutes(s)}" for a, z, s in v["visits"]) or "None seen.")
+                parts.append("</p>")
+            if data.get("recorded_seconds") and data["recorded_seconds"] < 0.95 * (data["end"] - data["start"]):
+                parts.append(f"<p><b>Part of the day is missing:</b> {data['recorded_seconds'] / 3600:.1f} h of it was recorded.</p>")
+        else:
+            parts.append("<p><b>Eating could not be measured for this day.</b></p>")
+        src = os.path.join(FLASH, day.isoformat() + ".mp4")
+        small = os.path.join(tmp, f"flash-{day.isoformat()}.mp4")
+        try:
+            meta = json.load(open(os.path.join(FLASH, day.isoformat() + ".json"), encoding="utf-8"))
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-threads", "2", "-i", src, "-vf", "scale=-2:720", "-c:v", "libx264",
+                            "-preset", "veryfast", "-b:v", "1300k", "-maxrate", "1700k", "-bufsize", "3400k", "-an",
+                            "-movflags", "+faststart", small], check=True, timeout=1200)
+            size = os.path.getsize(small) / 1e6
+            if size > 17:                # Gmail takes 25 MB, and an attachment grows by a third
+                raise RuntimeError(f"still {size:.0f} MB")
+            parts.append(f"<p>The flash of the day is attached ({meta.get('moments')} moments"
+                         f"{', the day up to when it was built' if meta.get('partial') else ''}).</p>")
+        except Exception as x:
+            print("flash not attached:", type(x).__name__, x, flush=True)
+            small = None
+            parts.append("<p><b>The flash of the day could not be attached.</b></p>")
+        parts.append(f"<p><a href='{SITE}/food'>All days</a> &nbsp; <a href='{SITE}/flashes/{day.isoformat()}'>The flash on the site</a></p>")
+        msg.set_content(f"{when}: " + (", ".join(f"{c} {minutes(data['cats'][c]['seconds'])} eating" for c in CATS) if data
+                                       else "eating not measured") + f". {SITE}/food")
+        msg.add_alternative("<div style='font-family:sans-serif;max-width:640px'>" + "".join(parts) + "</div>", subtype="html")
+        if small:
+            with open(small, "rb") as f:
+                msg.add_attachment(f.read(), maintype="video", subtype="mp4", filename=os.path.basename(small))
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=180) as s:
+            s.starttls()
+            s.login(os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"].replace(" ", ""))
+            s.send_message(msg)
+        print(f"email sent, {len(msg.as_bytes()) / 1e6:.1f} MB", flush=True)
+
+
+    def main():
+        ap = argparse.ArgumentParser()
+        ap.add_argument("--day")
+        ap.add_argument("--no-mail", action="store_true")
+        ap.add_argument("--force", action="store_true", help="measure again a day already measured or checked by eye")
+        args = ap.parse_args()
+        day = dt.date.fromisoformat(args.day) if args.day else dt.datetime.now(TZ).date() - dt.timedelta(days=1)
+        path, data, failed = os.path.join(OUT, day.isoformat() + ".json"), None, None
+        try:
+            if os.path.exists(path) and not args.force:
+                data = json.load(open(path, encoding="utf-8"))
+                if data["end"] < midnight(day + dt.timedelta(days=1)) - 60:
+                    data = None             # only part of the day so far (checked by eye): measure the rest
+            if data is None:
+                t0 = time.time()
+                data = measure(day, np.load(os.path.join(OUT, "model.npz")))
+                with open(path + ".tmp", "w", encoding="utf-8") as f:
+                    json.dump(data, f)
+                os.replace(path + ".tmp", path)
+                print(f"{day}: " + ", ".join(f"{c} {minutes(v['seconds'])} in {len(v['visits'])}" for c, v in data["cats"].items())
+                      + f" ({data['looked']} pictures, {time.time() - t0:.0f} s)", flush=True)
+        except BaseException as x:      # the email still goes out, and says so; the job fails after it
+            failed = x
+            print("measuring failed:", type(x).__name__, x, flush=True)
+        if not args.no_mail:
+            with tempfile.TemporaryDirectory() as tmp:
+                mail(day, data, tmp)
+        return 1 if failed else 0
+
+
+    if __name__ == "__main__":
+        sys.exit(main())
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cat-mail
+  namespace: tools
+  labels: { app: cat-mail }
+spec:
+  schedule: "30 7 * * *"
+  timeZone: Europe/Paris
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 14400
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0            # never a second email for the same run
+      activeDeadlineSeconds: 5400
+      template:
+        metadata:
+          labels: { app: cat-mail }
+        spec:
+          restartPolicy: Never
+          nodeSelector: { kubernetes.io/hostname: acer-laptop }
+          tolerations:
+            - { key: dedicated, value: worker, effect: NoSchedule }
+          priorityClassName: batch-low
+          automountServiceAccountToken: false
+          securityContext: { runAsUser: 1000, runAsGroup: 1000 }
+          containers:
+            - name: mail
+              image: docker.io/library/cat-monitor:2026-11-10a
+              imagePullPolicy: Never
+              command: ["nice", "-n", "19", "python", "-u", "/app/eating.py"]
+              env:
+                - { name: OMP_NUM_THREADS, value: "1" }
+                - { name: OPENBLAS_NUM_THREADS, value: "1" }
+                - { name: OPENCV_FFMPEG_CAPTURE_OPTIONS, value: "threads;1" }
+                - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+                - { name: LID_TURNED, value: "1" }    # the feeder's lid sits turned round since 2026-11-26
+                - { name: SMTP_USER, valueFrom: { secretKeyRef: { name: alert-smtp, key: user } } }
+                - { name: SMTP_PASSWORD, valueFrom: { secretKeyRef: { name: alert-smtp, key: password } } }
+                - { name: SMTP_TO, valueFrom: { secretKeyRef: { name: alert-smtp, key: to } } }
+              securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+              volumeMounts:
+                - { name: code, mountPath: /app, readOnly: true }
+                - { name: eating, mountPath: /data/eating }
+                - { name: flash, mountPath: /data/flash, readOnly: true }
+                - { name: recordings, mountPath: /recordings, readOnly: true }
+                - { name: tmp, mountPath: /tmp }
+              resources:
+                requests: { cpu: 50m, memory: 256Mi }
+                limits: { memory: 768Mi }
+          volumes:
+            - name: code
+              configMap: { name: cat-mail }
+            - name: eating
+              hostPath: { path: /srv/apps/cat-monitor/eating, type: Directory }
+            - name: flash
+              hostPath: { path: /srv/apps/cat-monitor/flash, type: Directory }
+            - name: recordings
+              hostPath: { path: /var/lib/frigate/media/recordings, type: Directory }
+            - name: tmp
+              emptyDir: { sizeLimit: 128Mi }

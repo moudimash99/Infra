@@ -92,7 +92,7 @@ spec:
       priorityClassName: homelab-critical
       containers:
         - name: lab
-          image: docker.io/library/lab:2026-11-28-food
+          image: docker.io/library/lab:2026-11-28-eating
           imagePullPolicy: Never
           ports:
             - { name: http, containerPort: 8080 }

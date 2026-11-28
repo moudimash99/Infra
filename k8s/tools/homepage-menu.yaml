@@ -140,6 +140,19 @@ data:
               label: Flash
             - field: weighed
               label: Last weigh-in
+      - Cat mail:
+          href: https://catcam.machaka.net/food
+          description: Eating time and the flash, every morning
+          icon: mdi-email-outline
+          widget:
+            type: prometheusmetric
+            url: http://prometheus.monitoring.svc
+            refreshInterval: 60000
+            metrics:
+            - label: Since the last good run
+              query: time() - kube_cronjob_status_last_successful_time{namespace="tools",cronjob="cat-mail"}
+              format:
+                type: duration
     - Job search:
       - Free Motion:
           href: https://freemotion.machaka.net
@@ -497,6 +510,12 @@ data:
        "what": "Cat camera job from the Cat-Camera repo: cat-flash (flash of the day video)",
        "url": "https://catcam.machaka.net"
       },
+      "cat-mail": {
+       "group": "Cats",
+       "title": "Cat mail",
+       "what": "Every morning: how long Simba and Nala ate yesterday (a rough estimate from the camera), then an email to the owner with that and the…",
+       "url": "https://catcam.machaka.net/food"
+      },
       "portainer": {
        "group": "Platform",
        "title": "Portainer",
@@ -710,6 +729,10 @@ data:
        "service": "cat-camera-jobs",
        "max_age_h": 38
       },
+      "tools/CronJob/cat-mail": {
+       "service": "cat-mail",
+       "max_age_h": 26
+      },
       "tools/Deployment/portainer": {
        "service": "portainer"
       },
@@ -834,6 +857,7 @@ data:
       "boardgamefinder-fetch": "Loads Okkazeo pages through the day",
       "boardxplorer": "Board game explorer site",
       "cat-flash": "The cat's flash-of-the-day video, 00:20 and 19:20",
+      "cat-mail": "Every morning: how long Simba and Nala ate yesterday (a rough estimate from the camera), then an email to the owner with that and the…",
       "cat-monitor": "Nightly GPU cat detection",
       "cat-weight": "Cat weight site",
       "coredns": "k3s: name lookups inside the cluster",
