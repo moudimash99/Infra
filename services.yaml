@@ -722,8 +722,8 @@
   system: cats
   lifecycle: production
   depends_on: [frigate, cat-mail]
-  runs: "k8s tools/CronJob cat-feeding on acer-laptop (in tools for the Secret alert-smtp); the one-off Job tools/cat-feeding-catchup (the catch-up from 25 Nov, started 2026-11-29)"
-  manifest: "Infra/k8s/tools/cat-mail.yaml (feeding.py in ConfigMap cat-mail, CronJob cat-feeding); Infra/k8s/tools/cat-feeding-catchup.yaml"
+  runs: "k8s tools/CronJob cat-feeding on acer-laptop (in tools for the Secret alert-smtp)"
+  manifest: "Infra/k8s/tools/cat-mail.yaml (feeding.py in ConfigMap cat-mail, CronJob cat-feeding)"
   image: "cat-monitor:2026-11-10a (cat-flash's image: Python, OpenCV, ffmpeg); the code is the manifest's ConfigMap"
   schedule: "2 22 * * * Europe/Paris (startingDeadlineSeconds 2 h, 4 h limit, no retry: never two emails; what failed is tried by the next night's)"
   url: "https://catcam.machaka.net/food (the real-speed videos are catcam.machaka.net/feeding/<day>.mp4, linked from each email; the lab serves them from image 2026-11-29-feeding)"
@@ -742,8 +742,8 @@
   notes:
     - "Made 2026-11-29 (user: the full video of their feeding each day, a catch-up of one video per day since the tracking began, then every day at about 22:00). The user's choices: windows of 22:00 to 22:00, so every visit is in exactly one video; a sped-up attachment and the real-speed video on the site (a day of feeding is ~40-50 min of video, far over Gmail's 25 MB)."
     - "The visits are cat-mail's eating estimate (eating.py measure_range), as rough as the morning numbers. A whole day's <day>.json is reused where it covers the hours; nothing here writes <day>.json. The first video starts on 25 Nov 2026 (Frigate's Simba/Nala sightings begin about 14:40)."
-    - "The catch-up Job: never edit it (a Job can't be changed, and the failed apply would hold up k8s/tools); once it has run, delete cat-feeding-catchup.yaml, then the Job by hand."
-    - "Not measured on the Acer yet: the time per night and the real memory peak (books 320Mi, limit 1Gi). Offline, on made-up 1440p recordings: 3 min of visits filmed in ~32 s."
+    - "The catch-up (25 to 28 Nov) ran on 2026-11-29 02:36-03:36 as a one-off Job: all four emails sent; the Job and its file are removed."
+    - "Measured on the Acer in that run: 10 to 14 min to film 41 to 52 min of visits, 1 to 2 min for the attachment, about 2.3 to 2.8 cores while filming (niced), 326-433 MB seen (books 320Mi). Frigate and the mail classifier each missed a health check meanwhile (load 10-15 with Free Motion, Whisper and the backup)."
   menu:
     title: Cat feeding
     icon: mdi-video-outline

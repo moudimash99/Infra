@@ -9,7 +9,7 @@
 # cat-feeding (feeding.py, the CronJob at the end; asked for by the user on 2026-11-29): every night at 22:02, every visit
 # to the bowls from 22:00 the day before to 22:00 on video by email: sped up as the attachment, at real speed on
 # catcam.machaka.net/feeding/<day>.mp4. Videos in /srv/apps/cat-monitor/eating/feeding (kept 30 days, sent.json).
-# The catch-up from 25 Nov 2026 is the one-off Job in cat-feeding-catchup.yaml.
+# The catch-up from 25 Nov 2026 ran once on 2026-11-29 (a one-off Job, removed).
 apiVersion: v1
 kind: ConfigMap
 metadata:
