@@ -716,6 +716,40 @@
     href: https://catcam.machaka.net/food
     description: Eating time and the flash, every morning
 
+- name: cat-feeding
+  what: "Every night at 22:02: every visit to the bowls from 22:00 the day before to 22:00 on video, emailed to the owner sped up to fit, and at real speed on the cat cam site."
+  kind: scheduled-job
+  system: cats
+  lifecycle: production
+  depends_on: [frigate, cat-mail]
+  runs: "k8s tools/CronJob cat-feeding on acer-laptop (in tools for the Secret alert-smtp); the one-off Job tools/cat-feeding-catchup (the catch-up from 25 Nov, started 2026-11-29)"
+  manifest: "Infra/k8s/tools/cat-mail.yaml (feeding.py in ConfigMap cat-mail, CronJob cat-feeding); Infra/k8s/tools/cat-feeding-catchup.yaml"
+  image: "cat-monitor:2026-11-10a (cat-flash's image: Python, OpenCV, ffmpeg); the code is the manifest's ConfigMap"
+  schedule: "2 22 * * * Europe/Paris (startingDeadlineSeconds 2 h, 4 h limit, no retry: never two emails; what failed is tried by the next night's)"
+  url: "https://catcam.machaka.net/food (the real-speed videos are catcam.machaka.net/feeding/<day>.mp4, linked from each email; the lab serves them from image 2026-11-29-feeding)"
+  data:
+    - "hostPath /srv/apps/cat-monitor/eating/feeding on the Acer: <day>.mp4 and <day>.json (kept 30 days), sent.json (which went, failures), .lock"
+    - "read-only: /var/lib/frigate/media/recordings; reads eating/<day>.json, eye/ and model.npz like cat-mail; Secret tools/alert-smtp"
+  code:
+    repo: "none of its own: ConfigMap cat-mail in the manifest"
+    branch: null
+    version_check: none (the code is in the manifest)
+  deploy: "Edit feeding.py in cat-mail.yaml's ConfigMap, commit, push (Flux applies it). The /feeding route is the lab's (lab/build.sh)."
+  check: "A good run within 26 h. A video that fails is tried again the next night; at the second failure the email goes out saying so."
+  probes:
+    - {k8s: tools/CronJob/cat-feeding, max_age_h: 26}
+  drift: []
+  notes:
+    - "Made 2026-11-29 (user: the full video of their feeding each day, a catch-up of one video per day since the tracking began, then every day at about 22:00). The user's choices: windows of 22:00 to 22:00, so every visit is in exactly one video; a sped-up attachment and the real-speed video on the site (a day of feeding is ~40-50 min of video, far over Gmail's 25 MB)."
+    - "The visits are cat-mail's eating estimate (eating.py measure_range), as rough as the morning numbers. A whole day's <day>.json is reused where it covers the hours; nothing here writes <day>.json. The first video starts on 25 Nov 2026 (Frigate's Simba/Nala sightings begin about 14:40)."
+    - "The catch-up Job: never edit it (a Job can't be changed, and the failed apply would hold up k8s/tools); once it has run, delete cat-feeding-catchup.yaml, then the Job by hand."
+    - "Not measured on the Acer yet: the time per night and the real memory peak (books 320Mi, limit 1Gi). Offline, on made-up 1440p recordings: 3 min of visits filmed in ~32 s."
+  menu:
+    title: Cat feeding
+    icon: mdi-video-outline
+    href: https://catcam.machaka.net/food
+    description: Every visit to the bowls on video, every night
+
 - name: portainer
   what: Web UI for the cluster and for Docker on the server.
   kind: tool

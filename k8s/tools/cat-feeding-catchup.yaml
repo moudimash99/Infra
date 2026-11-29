@@ -1,0 +1,56 @@
+# One run of cat-feeding now, for the catch-up (asked for by the user on 2026-11-29): one email per video, from the one
+# ending 25 Nov 2026 22:00 to the last 22:00 (feeding.py in cat-mail.yaml; it skips what sent.json says went).
+# A Job runs once: Flux applies it once, then finds nothing to change. Never edit it (a Job can't be changed, and the
+# failed apply would hold up all of k8s/tools). Once it has run: delete this file, then the Job by hand (prune is off).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cat-feeding-catchup
+  namespace: tools
+  labels: { app: cat-feeding }
+spec:
+  backoffLimit: 0                # never a second email; what failed is tried by the 22:02 CronJob
+  activeDeadlineSeconds: 21600   # 6 h: four days to measure and film, waiting for room on the Acer included
+  template:
+    metadata:
+      labels: { app: cat-feeding }
+    spec:
+      restartPolicy: Never
+      nodeSelector: { kubernetes.io/hostname: acer-laptop }
+      tolerations:
+        - { key: dedicated, value: worker, effect: NoSchedule }
+      priorityClassName: batch-low
+      automountServiceAccountToken: false
+      securityContext: { runAsUser: 1000, runAsGroup: 1000 }
+      containers:
+        - name: feeding
+          image: docker.io/library/cat-monitor:2026-11-10a
+          imagePullPolicy: Never
+          command: ["nice", "-n", "19", "python", "-u", "/app/feeding.py"]
+          env:
+            - { name: OMP_NUM_THREADS, value: "1" }
+            - { name: OPENBLAS_NUM_THREADS, value: "1" }
+            - { name: OPENCV_FFMPEG_CAPTURE_OPTIONS, value: "threads;2" }
+            - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+            - { name: LID_TURNED, value: "1" }    # the feeder's lid sits turned round since 2026-11-26 23:16
+            - { name: SMTP_USER, valueFrom: { secretKeyRef: { name: alert-smtp, key: user } } }
+            - { name: SMTP_PASSWORD, valueFrom: { secretKeyRef: { name: alert-smtp, key: password } } }
+            - { name: SMTP_TO, valueFrom: { secretKeyRef: { name: alert-smtp, key: to } } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts:
+            - { name: code, mountPath: /app, readOnly: true }
+            - { name: eating, mountPath: /data/eating }
+            - { name: recordings, mountPath: /recordings, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+          resources:
+            requests: { cpu: 50m, memory: 320Mi }
+            limits: { memory: 1Gi }
+      volumes:
+        - name: code
+          configMap: { name: cat-mail }
+        - name: eating
+          hostPath: { path: /srv/apps/cat-monitor/eating, type: Directory }
+        - name: recordings
+          hostPath: { path: /var/lib/frigate/media/recordings, type: Directory }
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }

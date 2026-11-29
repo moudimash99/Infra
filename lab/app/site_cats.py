@@ -9,6 +9,8 @@
 
 Media (Frigate is home-network only, so the lab fetches and serves it): /flash/<day>.mp4|jpg, /media/latest.jpg,
 /media/frame/<ts>.jpg, /media/clip/<start>-<end>.mp4, /media/event/<id>/thumbnail.jpg and clip.mp4.
+/feeding/<day>.mp4: every visit to the bowls from 22:00 the day before to 22:00, at real speed (CronJob tools/cat-feeding,
+linked from its nightly email).
 """
 import asyncio
 import datetime as dt
@@ -97,7 +99,7 @@ async def missing(request: Request, exc: StarletteHTTPException):
     """A page that isn't there gets the site's own page; pictures and videos keep their plain answer."""
     root = request.scope.get("root_path", "").rstrip("/")
     rel = request.url.path[len(root):] if root and request.url.path.startswith(root) else request.url.path
-    if exc.status_code != 404 or rel.startswith(("/media/", "/flash/", "/static/")):
+    if exc.status_code != 404 or rel.startswith(("/media/", "/flash/", "/feeding/", "/static/")):
         return await http_exception_handler(request, exc)
     resp = page(request, "catcam/missing.html", detail=exc.detail if exc.detail != "Not Found" else "")
     resp.status_code = 404
@@ -288,6 +290,16 @@ def flash_file(name: str):
         raise HTTPException(404)
     return FileResponse(path, media_type="video/mp4" if ext == "mp4" else "image/jpeg",
                         headers={"Cache-Control": "private, max-age=600"})
+
+
+@app.get("/feeding/{name}")
+def feeding_file(name: str):
+    """A feeding video at real speed (CATS_DIR/eating/feeding/<day>.mp4, served with Range like the flash)."""
+    day, _, ext = name.partition(".")
+    path = os.path.join(cats.EATING, "feeding", f"{day}.mp4")
+    if not DAY.fullmatch(day) or ext != "mp4" or not os.path.exists(path):
+        raise HTTPException(404)
+    return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "private, max-age=600"})
 
 
 # ---- Frigate media, proxied (Frigate is home-network only) ---------------------------------------------------

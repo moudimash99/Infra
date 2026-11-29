@@ -139,6 +139,20 @@ def test_pages(offline, flash_dir, tmp_path, monkeypatch):
     assert offline.get("/camera?at=2001-01-01T10:00").status_code == 200       # out of range: told, not an error
 
 
+def test_feeding_video(offline, tmp_path, monkeypatch):
+    """cat-feeding's real-speed videos: served with Range (phones seek in them), anything else a plain 404."""
+    monkeypatch.setattr(cats, "EATING", str(tmp_path))
+    (tmp_path / "feeding").mkdir()
+    (tmp_path / "feeding" / "2026-11-28.mp4").write_bytes(b"0123456789")
+    r = offline.get("/feeding/2026-11-28.mp4")
+    assert r.status_code == 200 and r.content == b"0123456789" and r.headers["content-type"] == "video/mp4"
+    part = offline.get("/feeding/2026-11-28.mp4", headers={"Range": "bytes=2-5"})
+    assert part.status_code == 206 and part.content == b"2345"
+    for bad in ("/feeding/2026-11-27.mp4", "/feeding/2026-11-28.jpg", "/feeding/sent.json", "/feeding/..%2Fsent.mp4"):
+        r = offline.get(bad)
+        assert r.status_code == 404 and "Nothing here" not in r.text, bad
+
+
 def test_tile(offline):
     from app import summary
     out = summary.catcam()

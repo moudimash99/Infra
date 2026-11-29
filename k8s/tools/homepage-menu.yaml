@@ -153,6 +153,19 @@ data:
               query: time() - kube_cronjob_status_last_successful_time{namespace="tools",cronjob="cat-mail"}
               format:
                 type: duration
+      - Cat feeding:
+          href: https://catcam.machaka.net/food
+          description: Every visit to the bowls on video, every night
+          icon: mdi-video-outline
+          widget:
+            type: prometheusmetric
+            url: http://prometheus.monitoring.svc
+            refreshInterval: 60000
+            metrics:
+            - label: Since the last good run
+              query: time() - kube_cronjob_status_last_successful_time{namespace="tools",cronjob="cat-feeding"}
+              format:
+                type: duration
     - Job search:
       - Free Motion:
           href: https://freemotion.machaka.net
@@ -516,6 +529,12 @@ data:
        "what": "Every morning: how long Simba and Nala ate yesterday (a rough estimate from the camera), then an email to the owner with that and the…",
        "url": "https://catcam.machaka.net/food"
       },
+      "cat-feeding": {
+       "group": "Cats",
+       "title": "Cat feeding",
+       "what": "Every night at 22:02: every visit to the bowls from 22:00 the day before to 22:00 on video, emailed to the owner sped up to fit, and at…",
+       "url": "https://catcam.machaka.net/food"
+      },
       "portainer": {
        "group": "Platform",
        "title": "Portainer",
@@ -733,6 +752,10 @@ data:
        "service": "cat-mail",
        "max_age_h": 26
       },
+      "tools/CronJob/cat-feeding": {
+       "service": "cat-feeding",
+       "max_age_h": 26
+      },
       "tools/Deployment/portainer": {
        "service": "portainer"
       },
@@ -856,6 +879,7 @@ data:
       "boardgamefinder": "Nightly board game deals",
       "boardgamefinder-fetch": "Loads Okkazeo pages through the day",
       "boardxplorer": "Board game explorer site",
+      "cat-feeding": "Every night at 22:02: every visit to the bowls from 22:00 the day before to 22:00 on video, emailed to the owner sped up to fit, and at…",
       "cat-flash": "The cat's flash-of-the-day video, 00:20 and 19:20",
       "cat-mail": "Every morning: how long Simba and Nala ate yesterday (a rough estimate from the camera), then an email to the owner with that and the…",
       "cat-monitor": "Nightly GPU cat detection",
