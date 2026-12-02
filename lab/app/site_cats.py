@@ -194,8 +194,9 @@ def food(request: Request):
             points = []
             for i, d in enumerate(every):
                 minutes = round(d["cats"][c]["seconds"] / 60, 1)
-                tip = f"{d['label']}: " + (f"{minutes} min" if d["measured"] else "not measured")
-                points.append({"value": minutes, "tip": tip + (f" ({d['note']})" if d["measured"] and d["note"] else ""),
+                tip = f"{d['label']}: " + ("feeder not in view" if d.get("unseen") else f"{minutes} min" if d["measured"]
+                                           else "not measured")
+                points.append({"value": minutes, "tip": tip + (f" ({d['note']})" if d["measured"] and d["note"] and not d.get("unseen") else ""),
                                "label": d["label"] if len(every) <= 5 or i % max(1, len(every) // 5) == 0 else ""})
             f["charts"][c] = charts.columns(points, title=f"{c}, minutes eating a day", slot=slot, unit=" min",
                                             y_max=top)

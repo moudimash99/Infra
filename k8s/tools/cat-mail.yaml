@@ -27,9 +27,12 @@ data:
     sitting beside it. An estimate: it can't see food. Writes OUT/<day>.json: per cat seconds and visits.
     The lid with the tag sits turned round since 26 Nov 2026 23:16 (LID_TURNED=1 from LID_TURNED_SINCE; before that it was
     the right way round); if it is put back, set LID_TURNED=0. feeding.py measures with measure_range() too.
+    Also "blind": when the feeder's tag was out of the picture for 15 min or more (the camera turned away on 29 Nov 2026
+    and three days read 0 min): the email and the site say "feeder not in view" there instead of counting it as no eating.
 
       python eating.py               measure yesterday, then send the email
       python eating.py --day D       another day;  --no-mail: measure only
+      python eating.py --day D --blind-only   add only the out-of-view hours to a day measured before 2 Dec 2026
     """
     import argparse
     import bisect
@@ -59,6 +62,7 @@ data:
     CATS = ("Nala", "Simba")
     LOOSE = -0.35                      # counts a little below the SVM's own line: that one misses almost half of Simba's eating
     STEP, GAP, NEAR = 10, 60, 1.6      # seconds a picture; a visit's longest pause; tag-widths from the tag
+    BLIND_STEP, BLIND_MIN = 300, 900   # look for the feeder's tag every 5 min; 15 min or more without it: "not in view"
     TURNED = os.environ.get("LID_TURNED", "1") == "1"
     TURNED_SINCE = dt.datetime.fromisoformat(os.environ.get("LID_TURNED_SINCE", "2026-11-26T23:16")).replace(tzinfo=TZ).timestamp()
     W, H = 2560, 1440
@@ -191,6 +195,44 @@ data:
                                "&limit=10000&include_thumbnails=0") if not e.get("false_positive")]
 
 
+    def blind_spans(a, b, files=None):
+        """[[start, end]] in [a, b) when the feeder's tag was out of the picture for BLIND_MIN or more: the camera turned away
+        (29 Nov 2026 about 03:00, three days of 0 min) or something covered it. Eating there can't be seen, so it isn't 0.
+        A cat over the tag hides it for a moment only. Hours not recorded are left out: recorded_seconds says those.
+        Checked 2026-12-02 on one picture every 30 min: 27 and 28 Nov the tag in all 93, 30 Nov in none of 48."""
+        if files is None:
+            files = [f for f in segment_files(a, b) if a - 11 < f[0] < b]
+        starts, spans, run = [s for s, _ in files], [], None
+        for t in np.arange(math.ceil(a / BLIND_STEP) * BLIND_STEP, b, BLIND_STEP):
+            t = float(t)
+            f = frame_at(files, starts, t)
+            if f is None:                       # not recorded: says nothing either way (an hour's gap ends the stretch)
+                continue
+            if find_tag(f) is None:
+                if run and t - run[1] > 3600:
+                    if run[1] - run[0] >= BLIND_MIN:
+                        spans.append(run)
+                    run = None
+                run = run or [t, t]
+                run[1] = min(t + BLIND_STEP, b)
+                continue
+            if run and run[1] - run[0] >= BLIND_MIN:
+                spans.append(run)
+            run = None
+        if run and run[1] - run[0] >= BLIND_MIN:
+            spans.append(run)
+        return spans
+
+
+    def blind_words(spans, a, b):
+        """"03:00 to 24:00 (21.0 h)" for the spans, clipped to [a, b); "" when there are none."""
+        hm = lambda t: "24:00" if t >= b - 1 and dt.datetime.fromtimestamp(t, TZ).strftime("%H:%M") == "00:00" else \
+            dt.datetime.fromtimestamp(t, TZ).strftime("%H:%M")
+        parts = [(max(s, a), min(e, b)) for s, e in spans if min(e, b) > max(s, a)]
+        return ", ".join(f"{hm(s)} to {hm(e)}" for s, e in parts) + (
+            f" ({sum(e - s for s, e in parts) / 3600:.1f} h)" if parts else "")
+
+
     def visits_of(ts):
         """Eating pictures (their times, in order) as visits [start, end, seconds eating]: a pause up to GAP is the same visit."""
         visits = []
@@ -220,7 +262,7 @@ data:
                 cats[c]["visits"] = seen["cats"][c]["visits"] + later
                 cats[c]["seconds"] = sum(v[2] for v in cats[c]["visits"])
         return {"day": day.isoformat(), "start": a, "end": b, "by": by, "built": time.time(), "looked": looked,
-                "recorded_seconds": len(files) * 10, "cats": cats}
+                "recorded_seconds": len(files) * 10, "cats": cats, "blind": blind_spans(a, b, files)}
 
 
     def measure_range(a, b, model, events=None):
@@ -266,12 +308,22 @@ data:
 
     def mail(day, data, tmp):
         e, when = html.escape, f"{day:%A} {day.day} {day:%B}"
+        blind = sum(z - a for a, z in data.get("blind") or []) if data else 0
+        unseen = bool(data) and blind >= 0.95 * min(data["end"] - data["start"], data.get("recorded_seconds") or 9e9)
         msg = EmailMessage()
         msg["Subject"] = f"Simba and Nala, {day:%a} {day.day} {day:%b}" + (
-            ": " + ", ".join(f"{c} {minutes(data['cats'][c]['seconds'])}" for c in CATS) if data else "")
+            ": feeder not in view" if unseen else
+            ": " + ", ".join(f"{c} {minutes(data['cats'][c]['seconds'])}" for c in CATS) if data else "") + (
+            ", feeder out of view part of the day" if blind >= BLIND_MIN and not unseen else "")
         msg["From"], msg["To"] = f"Cat cam <{os.environ['SMTP_USER']}>", os.environ["SMTP_TO"]
         parts = [f"<h2 style='margin:0 0 8px'>{e(when)}</h2>"]
-        if data:
+        if unseen:
+            parts.append("<p><b>The feeder was not in the camera's view all day</b>, so eating could not be seen: "
+                         "these are not zeros. Turn the camera back towards the feeder.</p>")
+        elif blind >= BLIND_MIN:
+            parts.append(f"<p><b>The feeder was not in the camera's view {e(blind_words(data['blind'], data['start'], data['end']))}"
+                         "</b>: eating then could not be seen, so the times below count only the rest of the day.</p>")
+        if data and not unseen:
             how = "checked by eye" if data["by"] == "eye" else (
                 "a rough estimate from the camera: about a fifth off for Simba, up to double for Nala"
                 + ("" if data["by"] == "estimate" else f" (checked by {data['by']})"))
@@ -286,7 +338,7 @@ data:
                 parts.append("</p>")
             if data.get("recorded_seconds") and data["recorded_seconds"] < 0.95 * (data["end"] - data["start"]):
                 parts.append(f"<p><b>Part of the day is missing:</b> {data['recorded_seconds'] / 3600:.1f} h of it was recorded.</p>")
-        else:
+        elif not data:
             parts.append("<p><b>Eating could not be measured for this day.</b></p>")
         src = os.path.join(FLASH, day.isoformat() + ".mp4")
         small = os.path.join(tmp, f"flash-{day.isoformat()}.mp4")
@@ -305,7 +357,8 @@ data:
             small = None
             parts.append("<p><b>The flash of the day could not be attached.</b></p>")
         parts.append(f"<p><a href='{SITE}/food'>All days</a> &nbsp; <a href='{SITE}/flashes/{day.isoformat()}'>The flash on the site</a></p>")
-        msg.set_content(f"{when}: " + (", ".join(f"{c} {minutes(data['cats'][c]['seconds'])} eating" for c in CATS) if data
+        msg.set_content(f"{when}: " + ("the feeder was not in the camera's view, eating not seen" if unseen else
+                                       ", ".join(f"{c} {minutes(data['cats'][c]['seconds'])} eating" for c in CATS) if data
                                        else "eating not measured") + f". {SITE}/food")
         msg.add_alternative("<div style='font-family:sans-serif;max-width:640px'>" + "".join(parts) + "</div>", subtype="html")
         if small:
@@ -323,9 +376,19 @@ data:
         ap.add_argument("--day")
         ap.add_argument("--no-mail", action="store_true")
         ap.add_argument("--force", action="store_true", help="measure again a day already measured or checked by eye")
+        ap.add_argument("--blind-only", action="store_true",
+                        help="only add when the feeder was out of view to the day's file (days measured before 2 Dec 2026)")
         args = ap.parse_args()
         day = dt.date.fromisoformat(args.day) if args.day else dt.datetime.now(TZ).date() - dt.timedelta(days=1)
         path, data, failed = os.path.join(OUT, day.isoformat() + ".json"), None, None
+        if args.blind_only:
+            data = json.load(open(path, encoding="utf-8"))
+            data["blind"] = blind_spans(data["start"], data["end"])
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            os.replace(path + ".tmp", path)
+            print(f"{day}: feeder not in view {blind_words(data['blind'], data['start'], data['end']) or 'never'}", flush=True)
+            return 0
         try:
             if os.path.exists(path) and not args.force:
                 data = json.load(open(path, encoding="utf-8"))
@@ -712,15 +775,19 @@ data:
         return f"{m // 60} h {m % 60:02d} min" if m >= 60 else f"{m} min {s:02d} s"
 
 
-    def mail(day, a, b, cats, recorded, made, problem=None):
+    def mail(day, a, b, cats, recorded, made, problem=None, blind=()):
         """made: {"seconds", "speed", "small_seconds", "attachment" (None if it didn't fit)} or None; cats None when the
-        visits aren't known (problem says why)."""
+        visits aren't known (problem says why). blind: when the feeder was out of the camera's view (eating.blind_spans)."""
         e, ta, tb = html.escape, dt.datetime.fromtimestamp(a, TZ), dt.datetime.fromtimestamp(b, TZ)
         span = f"{ta:%a} {ta.day} {ta:%b} {ta:%H:%M} to {tb:%a} {tb.day} {tb:%b} {tb:%H:%M}"
         total = lambda c: E.minutes(sum(v[2] for v in cats[c]))
+        out = sum(min(z, b) - max(s, a) for s, z in blind or () if min(z, b) > max(s, a))
+        unseen = cats is not None and out >= 0.95 * min(b - a, recorded or 9e9)
         msg = EmailMessage()
         msg["Subject"] = f"Feeding video, {day:%a} {day.day} {day:%b}: " + (
-            ", ".join(f"{c} {total(c)}" for c in CATS) if cats is not None else "could not be made")
+            "feeder not in view" if unseen else
+            ", ".join(f"{c} {total(c)}" for c in CATS) if cats is not None else "could not be made") + (
+            ", feeder out of view part of the time" if out >= E.BLIND_MIN and not unseen else "")
         msg["From"], msg["To"] = f"Cat cam <{os.environ['SMTP_USER']}>", os.environ["SMTP_TO"]
         parts_ = [f"<h2 style='margin:0 0 8px'>{e(span)}</h2>",
                   "<p>Every visit to the bowls in these 24 hours, one after the other, with the cat and the time on it. "
@@ -729,6 +796,12 @@ data:
         if day == FIRST:
             parts_.append("<p>Frigate's own Simba and Nala sightings start on 25 Nov at about 14:40, so this first one "
                           "starts there.</p>")
+        if unseen:
+            parts_.append("<p><b>The feeder was not in the camera's view all this time</b>, so no visit could be seen: "
+                          "these are not zeros. Turn the camera back towards the feeder.</p>")
+        elif out >= E.BLIND_MIN:
+            parts_.append(f"<p><b>The feeder was not in the camera's view {e(E.blind_words(blind, a, b))}</b>: visits then "
+                          "could not be seen.</p>")
         for c in CATS if cats is not None else ():
             vs = cats[c]
             parts_.append(f"<h3 style='margin:14px 0 4px'>{c}: {total(c)}, {len(vs)} "
@@ -788,6 +861,8 @@ data:
                 loaded.append(np.load(os.path.join(E.OUT, "model.npz")))
             return loaded[0]
         cats, how = window_visits(a, b, events, get_model)
+        blind = E.blind_spans(a, b, files)
+        how.append("feeder not in view " + (E.blind_words(blind, a, b) or "never"))
         log("; ".join(how))
         log(", ".join(f"{c} {E.minutes(sum(v[2] for v in cats[c]))} in {len(cats[c])} visits" for c in CATS))
         parts_ = stretches(cats, a, b)
@@ -806,7 +881,7 @@ data:
                     os.replace(tmp_video, video)
                     save(os.path.join(OUT, name + ".json"), {
                         "day": name, "start": a, "end": b, "seconds": round(seconds, 1), "built": time.time(),
-                        "cats": cats, "stretches": [{"start": s, "at": round(at, 1)} for s, at in starts]})
+                        "cats": cats, "blind": blind, "stretches": [{"start": s, "at": round(at, 1)} for s, at in starts]})
                     log(f"filmed {clock(seconds)} in {time.time() - t0:.0f} s, {os.path.getsize(video) / 1e6:.0f} MB")
                     made = {"seconds": seconds, "speed": None, "small_seconds": None, "attachment": None}
                     try:
@@ -817,7 +892,7 @@ data:
                     except (RuntimeError, subprocess.SubprocessError) as x:
                         log(f"no attachment: {type(x).__name__}: {x}")
             if not no_mail:
-                mail(day, a, b, cats, recorded, made, problem)
+                mail(day, a, b, cats, recorded, made, problem, blind)
                 sent[name] = {"sent": time.time(), "seconds": round(made["seconds"]) if made else 0,
                               "speed": made["speed"] if made else None}
                 save(SENT, sent)

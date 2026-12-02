@@ -72,3 +72,9 @@ button.item.on { background: var(--accent-soft); }
 .seek-area:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
 .moment-row.on { background: var(--accent-soft); }
 .moment-row.on .catpair .avatar { box-shadow: 0 0 0 2px var(--accent-soft); }
+
+/* Food: a day's 24 hours, the feeder's out-of-view hours hatched, each visit a tick in its cat's colour */
+.daybar { position: relative; height: 16px; margin-top: 10px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--line); overflow: hidden; }
+.daybar .blind { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--line-2) 0 4px, transparent 4px 8px); border-left: 1px solid var(--line-2); border-right: 1px solid var(--line-2); }
+.daybar .tick { position: absolute; top: 2px; bottom: 2px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--av); }
+.dayhours { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; margin-top: 2px; }

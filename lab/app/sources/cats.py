@@ -132,6 +132,7 @@ def food(now=None, limit=60):
             with open(os.path.join(EATING, name + ".json"), encoding="utf-8") as f:
                 m = json.load(f)
             got[name] = {"start": m["start"], "end": m["end"], "by": m.get("by", ""), "recorded": m.get("recorded_seconds"),
+                         "blind": [[float(a), float(b)] for a, b in m.get("blind") or []],
                          "cats": {c: {"seconds": m["cats"][c]["seconds"], "visits": [
                              {"start": a, "end": b, "seconds": s, "at": dt.datetime.fromtimestamp(a, TZ).strftime("%H:%M"),
                               "clip": f"{int(a) - 5}-{min(int(b) + 5, int(a) + 590)}" if now - a < KEEP_DAYS * 86400 else None}
@@ -155,7 +156,26 @@ def food(now=None, limit=60):
             if m["recorded"] and m["recorded"] < 0.95 * (m["end"] - m["start"]):
                 note += f", {m['recorded'] / 3600:.0f} h recorded"
                 whole = False
+        # When the feeder was out of the camera's view (eating.py blind_spans, since 2026-12-02): eating there isn't 0,
+        # it wasn't seen. As bands on the day's 24-hour strip, with each visit as a tick.
+        blind, unseen, strip = [], False, None
+        if m:
+            pct = lambda t: round(100 * (min(max(t, a), b) - a) / (b - a), 2)
+            hm = lambda t: "24:00" if t >= b - 1 else dt.datetime.fromtimestamp(t, TZ).strftime("%H:%M")
+            blind = [{"left": pct(s), "width": round(pct(e) - pct(s), 2), "words": f"{hm(max(s, a))} to {hm(min(e, b))}"}
+                     for s, e in m["blind"] if min(e, b) > max(s, a)]
+            out = sum(min(e, b) - max(s, a) for s, e in m["blind"] if min(e, b) > max(s, a))
+            unseen = out >= 0.95 * min(m["end"] - m["start"], m["recorded"] or 9e9)
+            if unseen:
+                note = "Feeder not in the camera's view: eating not seen"
+                whole = False
+            elif out >= 900:
+                note += f", feeder not in view {out / 3600:.1f} h ({', '.join(x['words'] for x in blind)})"
+                whole = False
+            strip = {"blind": blind, "ticks": [{"left": pct(v["start"]), "cat": c, "at": v["at"]}
+                                               for c in CATS for v in m["cats"][c]["visits"]]}
         days.append({"day": d.isoformat(), "near": near, "label": label, "note": note, "measured": bool(m), "whole": whole,
+                     "unseen": unseen, "blind": blind, "strip": strip,
                      "has_flash": os.path.exists(os.path.join(FLASH, d.isoformat() + ".mp4")),
                      "cats": m["cats"] if m else {c: {"seconds": 0, "visits": []} for c in CATS}})
         d -= dt.timedelta(days=1)
@@ -171,8 +191,11 @@ def food(now=None, limit=60):
                         total[c]["visits"] += 1
                         total[c]["seconds"] += v["seconds"] * inside / (v["end"] - v["start"])
         covered = sum(max(0, min(b, end) - max(a, since)) for a, b in spans)
-        windows.append({"hours": hours, "label": label, "cats": total,
-                        "note": "" if covered >= hours * 3600 - 120 else f"{covered / 3600:.0f} of {hours} hours measured"})
+        out = sum(max(0, min(b, end) - max(a, since)) for m in got.values() for a, b in m["blind"])
+        note = "" if covered >= hours * 3600 - 120 else f"{covered / 3600:.0f} of {hours} hours measured"
+        if out >= 900:
+            note += ("; " if note else "") + f"feeder not in view {out / 3600:.0f} h of it"
+        windows.append({"hours": hours, "label": label, "cats": total, "note": note})
     e = dt.datetime.fromtimestamp(end, TZ)
     return {"cats": list(CATS), "windows": windows, "days": days, "end": end, "late": now - end > 36 * 3600,
             "end_label": f"{e:%a} {e.day} {e:%b}, {e:%H:%M}"}

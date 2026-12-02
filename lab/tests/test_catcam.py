@@ -194,3 +194,32 @@ def test_food(tmp_path, monkeypatch, offline):
     assert offline.get("/food").status_code == 200
     old = cats.food(now=at(-30, 0))
     assert all(v["clip"] is None for d in old["days"] for c in cats.CATS for v in d["cats"][c]["visits"])
+
+
+def test_food_feeder_not_in_view(tmp_path, monkeypatch, offline):
+    """The hours the feeder was out of the camera's view (2026-11-29 to 12-01: the camera had turned): hatched on the
+    day's strip and said, never shown as eating 0."""
+    monkeypatch.setattr(cats, "EATING", str(tmp_path))
+    today = dt.datetime.now(TZ).date()
+    at = lambda back, hour: cats._midnight(today - dt.timedelta(days=back)) + hour * 3600
+
+    def day(back, blind, **fed):
+        (tmp_path / f"{today - dt.timedelta(days=back)}.json").write_text(json.dumps(
+            {"start": at(back, 0), "end": at(back - 1, 0), "by": "estimate", "recorded_seconds": 86400, "blind": blind,
+             "cats": {c: fed.get(c, {"seconds": 0, "visits": []}) for c in cats.CATS}}))
+
+    day(3, [], Simba={"seconds": 300, "visits": [[at(3, 12), at(3, 12) + 300, 300]]})
+    day(2, [[at(2, 3), at(1, 0)]], Nala={"seconds": 60, "visits": [[at(2, 1), at(2, 1) + 60, 60]]})
+    day(1, [[at(1, 0), at(0, 0)]])
+    f = cats.food(now=at(0, 12))
+    one, two, three = f["days"]
+    assert one["unseen"] and one["note"].startswith("Feeder not in the camera's view") and not one["whole"]
+    assert not two["unseen"] and two["blind"] == [{"left": 12.5, "width": 87.5, "words": "03:00 to 24:00"}]
+    assert "feeder not in view 21.0 h (03:00 to 24:00)" in two["note"]
+    assert two["strip"]["ticks"] == [{"left": 4.17, "cat": "Nala", "at": "01:00"}]
+    assert not three["blind"] and three["whole"] and three["strip"]["ticks"][0]["cat"] == "Simba"
+    assert "feeder not in view 24 h of it" in f["windows"][0]["note"]
+    text = offline.get("/food").text
+    for word in ["These are not zeros", "Feeder not in view 03:00 to 24:00", 'class="blind" style="left:12.5%;width:87.5%"',
+                 'class="tick cat-Nala" style="left:4.17%"', ": feeder not in view"]:
+        assert word in text, word
