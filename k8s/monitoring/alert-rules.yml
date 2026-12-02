@@ -415,8 +415,8 @@ groups:
           description: "Every driver is off, paused by auto-apply's rules, or out at a limit or a sign-out for 2 hours, so rounds don't start (and FreeMotionFewApplications stays quiet while none may apply). Why each one: node freemotion-night/burn.mjs status in fm-controller, and ls tmp/fm/night/out."
       - alert: FreeMotionDaemonStalled
         expr: |
-          time() - fm_daemon_job_last_end_timestamp_seconds{job="burn"} > 40 * 60
-          or (absent(fm_daemon_job_last_end_timestamp_seconds{job="burn"}) and on () fm_source_ok{source="daemon"} == 1)
+          time() - fm_daemon_job_last_end_timestamp_seconds{exported_job="burn"} > 40 * 60
+          or (absent(fm_daemon_job_last_end_timestamp_seconds{exported_job="burn"}) and on () fm_source_ok{source="daemon"} == 1)
         for: 5m
         labels: { severity: critical }
         annotations:
