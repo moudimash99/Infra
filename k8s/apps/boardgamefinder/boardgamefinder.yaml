@@ -10,6 +10,24 @@
 #                                       data/fetch; never writes Games.db. 128 MiB booked (since 2026-11-24).
 #   boardgamefinder        04:30        the nightly pipeline: reads the saved pages into Games.db (parse_pages), BGG,
 #                                       deals, the deal email around 05:30. Loads no Okkazeo page (BGF_NO_OKKAZEO=1).
+#
+# The fetcher's Chromium calls itself plain Chrome (the ConfigMap below) since 2026-12-02 (the user's call). Okkazeo
+# cuts off a browser identity, not an address: the PC, the server and the Acer all leave through the same public
+# address, and on 12-02, right after the fetcher was refused, a load from the Acer with "HeadlessChrome/156 (Linux)"
+# got the bare page while the same load as "Chrome/156 (Linux)", or as the PC's string, got the full page. The string
+# is the Acer's real platform and version with only "Headless" dropped, so it matches nothing else in the house and a
+# block on it leaves the PC's and the user's own browsers alone.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: boardgamefinder-chromium
+  namespace: apps
+data:
+  chromium: |
+    #!/bin/sh
+    # Debian's /usr/bin/chromium with one more flag; chromedriver runs this through CHROME_BIN.
+    exec /usr/bin/chromium "--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36" "$@"
+---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -102,8 +120,11 @@ spec:
               image: docker.io/library/boardgamefinder:2026-11-22c
               imagePullPolicy: Never
               command: ["python", "scripts/fetch_pages.py"]
+              env:
+                - { name: CHROME_BIN, value: /opt/bgf/chromium }   # the plain-Chrome launcher above
               volumeMounts:
                 - { name: data, mountPath: /app/data }
+                - { name: chromium, mountPath: /opt/bgf, readOnly: true }
               resources:
                 # One Chromium without images, restarted every 50 loads: ~310 MB fresh (test runs peaked at 482 and
                 # 637 MiB). It reads the database read-only, once, at the start. Booked 128Mi, below its use on
@@ -113,3 +134,5 @@ spec:
           volumes:
             - name: data
               hostPath: { path: /srv/apps/boardgamefinder/data, type: Directory }
+            - name: chromium
+              configMap: { name: boardgamefinder-chromium, defaultMode: 0755 }
