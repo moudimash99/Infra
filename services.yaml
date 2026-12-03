@@ -252,7 +252,7 @@
   probes:
     - {k8s: apps/Deployment/freemotion-hub}
   drift:
-    - "`live` is the Docker hub's own image (2026-11-01), not a deploy.mjs build: the move to k3s on 2026-11-10 kept it on purpose so the move changed no code (2026-11-10-a168f5d8 was a trial of deploy.mjs's new step 2 on a copy of the data, then `live` was put back), and that day's deploy.mjs run stopped on a flaky test (fixed in de48033). What it serves is main: public/ is byte for byte fm-web's, and server.mjs differs only in a comment and in also finding fm-web's folder when run on a machine (checked 2026-11-22). The next deploy.mjs run replaces it; not redeployed on 2026-11-22 because nothing would change."
+    - "deploy.mjs run on 2026-12-03 (250 checks passed): `live` is image 2026-12-03-d35f3e9c (fm-web 3fca7ea, fm-orchestrator ff6abfc) and the hub agent in fm-controller follows release 09b74a32dd. Before that, `live` was still the Docker hub's own image of 2026-11-01. That run also fixed deploy.mjs's agent file list (hub-commands.mjs, missing since 11-27, so the agent never matched a release) and three test checks that failed on the PC's data copy."
   notes:
     - "The old Docker fallback (container freemotion, image freemotion-hub-freemotion) was deleted on 2026-11-23 (Infra#11); the k3s pod is the only copy. ~/freemotion-hub on the server still holds the compose folder and its .env."
   menu:
