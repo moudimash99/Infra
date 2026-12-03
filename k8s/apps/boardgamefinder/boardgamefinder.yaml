@@ -18,6 +18,8 @@
 # most 250 loads per label a window (BGF_LOADS_PER_LABEL): about 1,250 loads a day. A cut-off label is dropped for
 # the window and the others go on. None is a Linux Chrome (both cut off on 12-02) or a Windows Chrome (the PC's and
 # the user's own browser). The user accepts that Okkazeo may block the house's address.
+# Random waits (12-03, the user's call): each gap between pages is the planned spread x 0.5-1.5 (never under 20 s),
+# and each change of label waits a random 1-5 minutes.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -107,7 +109,7 @@ spec:
           priorityClassName: batch-high
           containers:
             - name: fetch
-              image: docker.io/library/boardgamefinder:2026-12-03
+              image: docker.io/library/boardgamefinder:2026-12-03b
               imagePullPolicy: Never
               command: ["python", "scripts/fetch_pages.py"]
               env:
