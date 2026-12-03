@@ -11,23 +11,13 @@
 #   boardgamefinder        04:30        the nightly pipeline: reads the saved pages into Games.db (parse_pages), BGG,
 #                                       deals, the deal email around 05:30. Loads no Okkazeo page (BGF_NO_OKKAZEO=1).
 #
-# The fetcher's Chromium calls itself plain Chrome (the ConfigMap below) since 2026-12-02 (the user's call). Okkazeo
-# cuts off a browser identity, not an address: the PC, the server and the Acer all leave through the same public
-# address, and on 12-02, right after the fetcher was refused, a load from the Acer with "HeadlessChrome/156 (Linux)"
-# got the bare page while the same load as "Chrome/156 (Linux)", or as the PC's string, got the full page. The string
-# is the Acer's real platform and version with only "Headless" dropped, so it matches nothing else in the house and a
-# block on it leaves the PC's and the user's own browsers alone.
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: boardgamefinder-chromium
-  namespace: apps
-data:
-  chromium: |
-    #!/bin/sh
-    # Debian's /usr/bin/chromium with one more flag; chromedriver runs this through CHROME_BIN.
-    exec /usr/bin/chromium "--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36" "$@"
----
+# Browser labels (2026-12-03, the user's design and call). Okkazeo cuts off a browser label (user agent), not an
+# address: the PC, the server and the Acer share one public address, yet on 12-02 one label got the bare page while
+# others got full pages. Each label is cut after about 300 loads (11-26, 12-02 twice) and the cut lasts more than a
+# day. So the fetcher takes turns between the 5 labels in BGF_USER_AGENTS, one fresh Chrome (50 loads) each, at
+# most 250 loads per label a window (BGF_LOADS_PER_LABEL): about 1,250 loads a day. A cut-off label is dropped for
+# the window and the others go on. None is a Linux Chrome (both cut off on 12-02) or a Windows Chrome (the PC's and
+# the user's own browser). The user accepts that Okkazeo may block the house's address.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -117,14 +107,20 @@ spec:
           priorityClassName: batch-high
           containers:
             - name: fetch
-              image: docker.io/library/boardgamefinder:2026-11-22c
+              image: docker.io/library/boardgamefinder:2026-12-03
               imagePullPolicy: Never
               command: ["python", "scripts/fetch_pages.py"]
               env:
-                - { name: CHROME_BIN, value: /opt/bgf/chromium }   # the plain-Chrome launcher above
+                - { name: BGF_LOADS_PER_LABEL, value: "250" }
+                - name: BGF_USER_AGENTS     # one per line; all Chromium 156, the image's own version
+                  value: |
+                    Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36 Edg/156.0.0.0
+                    Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36
+                    Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36
+                    Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36 Edg/156.0.0.0
+                    Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36 OPR/141.0.0.0
               volumeMounts:
                 - { name: data, mountPath: /app/data }
-                - { name: chromium, mountPath: /opt/bgf, readOnly: true }
               resources:
                 # One Chromium without images, restarted every 50 loads: ~310 MB fresh (test runs peaked at 482 and
                 # 637 MiB). It reads the database read-only, once, at the start. Booked 128Mi, below its use on
@@ -134,5 +130,3 @@ spec:
           volumes:
             - name: data
               hostPath: { path: /srv/apps/boardgamefinder/data, type: Directory }
-            - name: chromium
-              configMap: { name: boardgamefinder-chromium, defaultMode: 0755 }
