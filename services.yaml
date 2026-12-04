@@ -172,7 +172,11 @@
   probes:
     - {k8s: apps/Deployment/unmatched}
     - {k8s: apps/CronJob/unmatched-restart, max_age_h: 170}
-  drift: []
+  drift:
+    - "Since 2026-12-04 github.com/moudimash99/unmatched_matcher is private (personal data found in its history,
+      reports/security-clearance-scrub-2026-12-04). Until it is public again: the pod's init step `stats` cannot
+      fetch from raw.githubusercontent.com and keeps the image's copy, and the server's ~/unmatched_matcher cannot
+      git pull (no GitHub login there), so scripts/deploy.sh fails at its pull."
   notes:
     - "Since 2026-11-23 the PC clone's origin is the plain https://github.com/moudimash99/unmatched_matcher.git with gh as the login (the old token, \"Desktop PC\", was deleted on GitHub: unmatched_matcher#53)."
     - "The weekly workflow refresh-stats.yml (Mondays 06:00 UTC) commits the new stats and prices straight to main when they changed, after the tests pass on them (since 2026-11-22). Since 2026-11-23 they reach the site without a deploy (unmatched_matcher#54): the pod's init step `stats` fetches the four files from main at each start (a file it can't fetch or parse keeps the image's copy), and the CronJob unmatched-restart restarts the site on Mondays at 08:00 UTC (a Role allows it to patch only this Deployment). status.py does not count commits that change only those files (code.not_in_image). The old branches stats/refresh-2026-10-19..11-09 were deleted on 2026-11-22; a git bundle of them is in /srv/backups/git-branches on the server."
