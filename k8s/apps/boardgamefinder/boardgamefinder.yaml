@@ -124,9 +124,9 @@ spec:
               volumeMounts:
                 - { name: data, mountPath: /app/data }
               resources:
-                # One Chromium without images, restarted every 50 loads: ~310 MB fresh (test runs peaked at 482 and
-                # 637 MiB). It reads the database read-only, once, at the start. Booked 128Mi, below its use on
-                # purpose (user, 2026-11-24; was 384Mi): the Acer is ~97% booked and it runs 18 h a day.
+                # One Chromium without images, restarted every 50 loads: ~310 MB fresh; live runs 11-27..12-04 peaked
+                # at 555-691 MiB (BoardGameFinder#3). It reads the database read-only, once, at the start. Booked 128Mi,
+                # below its use on purpose (user, 2026-11-24; was 384Mi): the Acer is ~97% booked and it runs 18 h a day.
                 requests: { cpu: 100m, memory: 128Mi }
                 limits: { memory: 1Gi }
           volumes:
