@@ -42,7 +42,7 @@ spec:
           priorityClassName: batch-low
           containers:
             - name: fetch
-              image: docker.io/library/bg-taste-match:2026-11-10a
+              image: docker.io/library/bg-taste-match:2026-12-04a
               imagePullPolicy: Never
               # At most 110 minutes per pass (2026-11-23, Infra#9): a big catch-up (1,657 videos, ~35 s each) once ran
               # 9-13 h, got pushed out by cat-flash and counted as a failure, and status.py called it stuck. get_audio.py
