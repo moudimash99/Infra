@@ -741,6 +741,10 @@ data:
        "service": "bg-taste-match",
        "max_age_h": 26
       },
+      "apps/CronJob/bg-taste-match-speakers": {
+       "service": "bg-taste-match",
+       "max_age_h": 26
+      },
       "apps/Deployment/bg-taste-match-shell": {
        "service": "bg-taste-match"
       },
@@ -876,6 +880,7 @@ data:
       "bg-taste-match-gpu": "Whisper captions on the GPU, hourly, with a heat guard",
       "bg-taste-match-llm": "Rates the reviewers with AI, hourly at night",
       "bg-taste-match-shell": "Idle helper for running bg-taste-match stages by hand",
+      "bg-taste-match-speakers": "Tells the reviewers' voices apart on the GPU, hourly, when memory is free",
       "boardgamefinder": "Nightly board game deals",
       "boardgamefinder-fetch": "Loads Okkazeo pages through the day",
       "boardxplorer": "Board game explorer site",

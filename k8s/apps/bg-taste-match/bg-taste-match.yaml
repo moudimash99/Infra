@@ -59,6 +59,10 @@ spec:
                 # leave; get_audio.py stops at 150 GB free on the Acer's system disk.
                 - name: CHANNELS
                   value: "hc oscs bgco gbg tbm bgb dtg bower ttgg mvm tantrum amass 3mbg cotb nerdvana lobg slicker purge mu tdg liege rahdo dt"
+                # Each pass first deletes audio whose captions and speakers are done, look right and are in the nightly
+                # backup (audio_prune.py, bg-taste-match#8; logged in audio_pruned.jsonl). On since 2026-12-04 (user:
+                # "yes"); report only before. A deleted video is downloaded again only if named with --ids.
+                - { name: PRUNE_AUDIO, value: "1" }
               volumeMounts:
                 - { name: work, mountPath: /work }
                 - { name: audio, mountPath: /work/audio }
@@ -126,7 +130,7 @@ spec:
                 - { name: WHISPER_PIECE_MINUTES, value: "5" }
                 - { name: WHISPER_MAX_TRIES, value: "3" }
                 # Whisper only (2026-11-23, user: run Whisper in 1 GB): speaker separation reads a whole video and
-                # needs more, so it is off here until it gets a job of its own
+                # needs more; since 2026-12-04 it has a job of its own, bg-taste-match-speakers (below)
                 - { name: SPEAKERS, value: "0" }
                 # one GPU job at a time (cat-monitor too): taken per video, see gpu_lock.py
                 - { name: GPU_LOCK, value: /gpu-lock/gpu.lock }
@@ -159,6 +163,82 @@ spec:
                 # precision, then turned into int8: 1,622 MiB on the PC). Working on 5-minute pieces: 992 MiB.
                 requests: { cpu: 50m, memory: 64Mi }
                 limits: { memory: 2Gi }
+          volumes:
+            - name: work
+              hostPath: { path: /srv/apps/bg-taste-match, type: Directory }
+            - name: audio
+              hostPath: { path: /var/lib/bg-taste-match/audio, type: Directory }
+            - name: gpu-lock
+              hostPath: { path: /srv/apps/gpu-lock, type: DirectoryOrCreate }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: bg-taste-match-speakers
+  namespace: apps
+  labels: { app: bg-taste-match }
+spec:
+  # Speaker separation (diarize.py through deploy/run_speakers.sh), its own job since 2026-12-04 (user: "yes if there
+  # is place"): a run reached 2.5 GiB, more than Whisper's 2 GiB pod, so it was off (SPEAKERS=0 above) and no new video
+  # got speakers, which also kept audio_prune.py from deleting their audio. Killable like Whisper (Infra#12): books
+  # almost nothing, lowest rank, so when the Acer's real memory runs short it is the first pushed out or killed, never
+  # Free Motion. It starts only with MIN_FREE_MIB really free: over 2026-11-27..12-04 the Acer had 3 GB free 41% of the
+  # time (57% at 00-06 UTC). The GPU is taken per video (GPU_LOCK, shared with Whisper): the two take turns on the
+  # card (4 GB; Whisper holds about 1 GB). A video started by DIAR_MAX_TRIES runs that never finished it is skipped
+  # (diar/<id>.tries; delete it to try again). Captioned videos go first.
+  suspend: false
+  schedule: "35 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      podFailurePolicy:
+        rules:
+          - action: Ignore
+            onPodConditions: [{ type: DisruptionTarget }]
+      template:
+        metadata:
+          labels: { app: bg-taste-match, stage: speakers }
+        spec:
+          restartPolicy: Never
+          runtimeClassName: nvidia
+          nodeSelector: { kubernetes.io/hostname: acer-laptop }
+          tolerations:
+            - { key: dedicated, value: worker, effect: NoSchedule }
+          priorityClassName: batch-low
+          containers:
+            - name: speakers
+              image: docker.io/library/bg-taste-match:2026-11-10a
+              imagePullPolicy: Never
+              command: ["sh", "/work/deploy/run_speakers.sh"]
+              env:
+                - { name: DIAR_MAX_TRIES, value: "3" }
+                - { name: GPU_LOCK, value: /gpu-lock/gpu.lock }
+                - { name: NVIDIA_VISIBLE_DEVICES, value: all }
+                - { name: NVIDIA_DRIVER_CAPABILITIES, value: "compute,utility" }
+                # the same heat guard and levels as bg-taste-match-gpu
+                - { name: HEAT_GUARD, value: "1" }
+                - { name: HEAT_PAUSE_GPU, value: "87" }
+                - { name: HEAT_PAUSE_CPU, value: "90" }
+                - { name: HEAT_RESUME_GPU, value: "70" }
+                - { name: HEAT_RESUME_CPU, value: "80" }
+                - { name: HEAT_HARD_GPU, value: "93" }
+                - { name: HEAT_HARD_CPU, value: "95" }
+                - { name: HEAT_MAX_WAIT, value: "900" }
+                - { name: HEAT_CHECK_EVERY, value: "10" }
+                - { name: MIN_FREE_MIB, value: "3000" }
+                - name: HF_TOKEN
+                  valueFrom: { secretKeyRef: { name: bg-taste-match, key: HF_TOKEN } }
+              volumeMounts:
+                - { name: work, mountPath: /work }
+                - { name: audio, mountPath: /work/audio }
+                - { name: gpu-lock, mountPath: /gpu-lock }
+              resources:
+                # Killable: books almost nothing, gets CPU last, and may use up to 3 GiB of spare room (2.5 GiB seen).
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { memory: 3Gi }
           volumes:
             - name: work
               hostPath: { path: /srv/apps/bg-taste-match, type: Directory }

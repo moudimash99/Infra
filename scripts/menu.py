@@ -171,6 +171,7 @@ APP_NOTES = {
     "bg-taste-match-gpu": "Whisper captions on the GPU, hourly, with a heat guard",
     "bg-taste-match-llm": "Rates the reviewers with AI, hourly at night",
     "bg-taste-match-fetch": "Downloads the reviewers' videos' audio, every 2 hours",
+    "bg-taste-match-speakers": "Tells the reviewers' voices apart on the GPU, hourly, when memory is free",
     "bg-taste-match-shell": "Idle helper for running bg-taste-match stages by hand",
     "backup-acer": "Nightly backup of the Acer",
     "backup-server": "Nightly backup of the server",
