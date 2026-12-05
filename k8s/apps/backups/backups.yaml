@@ -57,7 +57,7 @@ data:
 
     def tar_copy(dst, items, exclude=()):
         # Walks the folders itself: a file a running job removes while the copy walks past it (a .tries counter, a
-        # temp file) is left out instead of failing the whole copy (backup-acer failed 2026-12-04 and 12-05 on one).
+        # temp file) is left out instead of failing the whole copy (backup-acer failed on one on 2026-12-05).
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         def add(t, src, arc):
             if any(x in arc for x in exclude): return
