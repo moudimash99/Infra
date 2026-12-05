@@ -173,8 +173,7 @@
     - {k8s: apps/Deployment/unmatched}
     - {k8s: apps/CronJob/unmatched-restart, max_age_h: 170}
   drift:
-    - "Since 2026-12-04 github.com/moudimash99/unmatched_matcher is private (personal data found in its history,
-      reports/security-clearance-scrub-2026-12-04). Until it is public again: the pod's init step `stats` cannot
+    - "Since 2026-12-04 github.com/moudimash99/unmatched_matcher is private for now. Until it is public again: the pod's init step `stats` cannot
       fetch from raw.githubusercontent.com and keeps the image's copy, and the server's ~/unmatched_matcher cannot
       git pull (no GitHub login there), so scripts/deploy.sh fails at its pull."
   notes:
