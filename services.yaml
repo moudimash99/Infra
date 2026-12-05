@@ -289,7 +289,7 @@
   code:
     repo: C:\Users\Moudimash99\Documents\Coding\Infra\lab
     branch: main
-    deployed: "7b7ec7a (tag 2026-12-02-blind, built by lab/build.sh from a clean lab/ at that commit: Food hatches the hours the feeder was out of the camera's view on a 24-hour strip per day and says so, instead of 0 min; Infra/lab is a folder, not a repo of its own, so status.py does not compare it)"
+    deployed: "a751c14 (tag 2026-12-05-noportainer, built by lab/build.sh from a clean lab/ at that commit: the Portainer link is gone from the tools list; before it, 7b7ec7a: Food hatches the hours the feeder was out of the camera's view; Infra/lab is a folder, not a repo of its own, so status.py does not compare it)"
   deploy: "From the PC, Infra root: `sh lab/build.sh TAG` (builds on the server, imports on the Acer through the PC), set the tag in lab.yaml, apply."
   check: "Readiness/liveness GET /healthz on :8080; Prometheus scrapes :8081/metrics (pod annotations); Homepage Pipelines tiles read /api/summary/*"
   probes:
