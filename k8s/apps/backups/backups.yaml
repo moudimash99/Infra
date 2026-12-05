@@ -56,12 +56,22 @@ data:
         if ok != "ok": raise RuntimeError(f"quick_check: {ok}")
 
     def tar_copy(dst, items, exclude=()):
+        # Walks the folders itself: a file a running job removes while the copy walks past it (a .tries counter, a
+        # temp file) is left out instead of failing the whole copy (backup-acer failed 2026-12-04 and 12-05 on one).
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        def skip(t):
-            return None if any(x in t.name for x in exclude) else t
+        def add(t, src, arc):
+            if any(x in arc for x in exclude): return
+            try:
+                t.add(src, arcname=arc, recursive=False)
+            except FileNotFoundError:
+                return
+            if os.path.isdir(src) and not os.path.islink(src):
+                try: names = sorted(os.listdir(src))
+                except FileNotFoundError: return
+                for n in names: add(t, os.path.join(src, n), f"{arc}/{n}")
         with tarfile.open(dst, "w:gz") as t:
             for src, arc in items:
-                if os.path.exists(src): t.add(src, arcname=arc, filter=skip)
+                if os.path.exists(src): add(t, src, arc)
 
     def file_copy(src, dst):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -226,7 +236,8 @@ data:
         step("bg-taste-match bgtaste.db", sqlite_copy, f"{a}/bg-taste-match/bgtaste.db", f"{out}/bg-taste-match/bgtaste.db")
         caps_started = datetime.datetime.now().timestamp()
         step("bg-taste-match captions + speakers", tar_copy, f"{out}/bg-taste-match-captions.tar.gz",
-             [(f"{a}/bg-taste-match/captions", "captions"), (f"{a}/bg-taste-match/diar", "diar")])
+             [(f"{a}/bg-taste-match/captions", "captions"), (f"{a}/bg-taste-match/diar", "diar")],
+             exclude=(".tries",))  # the jobs' unfinished-try counters, rewritten while they run; not worth keeping
         # Taste Match deletes a video's audio only once its captions and speakers are older than this stamp, so they
         # are in a backup (bg-taste-match audio_prune.py, bg-taste-match#8). Written only when the copy succeeded.
         if "bg-taste-match captions + speakers" in done:
