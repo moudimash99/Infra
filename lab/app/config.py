@@ -41,7 +41,6 @@ TOOLS = [
     ("Grafana", "https://grafana.machaka.net/d/home-overview", "Charts over Prometheus"),
     ("Uptime Kuma", "https://status.machaka.net", "Checks every site each minute"),
     ("Beszel", "https://beszel.machaka.net", "Machines with history"),
-    ("Portainer", "https://portainer.machaka.net", "Containers and the cluster"),
     ("Frigate", "http://192.168.1.93:5000", "Living-room camera (home network only)"),
 ]
 

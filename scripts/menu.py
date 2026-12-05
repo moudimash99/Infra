@@ -186,7 +186,6 @@ APP_NOTES = {
     "website": "Your personal website",
     "spirit-island": "Spirit Island site",
     "registry": "Local image store (not used yet)",
-    "portainer": "Web page for Docker and Kubernetes",
     "uptime-kuma": "Up/down checks of the sites",
 }
 

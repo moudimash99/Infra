@@ -198,7 +198,7 @@
   manifest: Infra/k8s/apps/frigate/frigate.yaml
   image: "ghcr.io/blakeblackshear/frigate, pinned by digest in frigate.yaml (upstream)"
   schedule: null
-  url: "http://192.168.1.93:5000 (home network only; 8554 RTSP, 8555 WebRTC tcp+udp on the Acer; also 192.168.1.135:5000 via tools/old-address)"
+  url: "http://192.168.1.93:5000 (home network only; 8554 RTSP, 8555 WebRTC tcp+udp on the Acer)"
   data:
     - "hostPath /srv/apps/frigate/config on the Acer (config.yml with the camera password, Frigate DB; not in git). /srv on the Acer is on the 1 TB disk since the 2026-11-19 SSD failure (README edit in progress, 2026-11-20)."
     - "hostPath /var/lib/frigate/media on the Acer 1 TB disk (recordings; read by cat-flash)"
@@ -764,39 +764,6 @@
     href: https://catcam.machaka.net/food
     description: Every visit to the bowls on video, every night
 
-- name: portainer
-  what: Web UI for the cluster and for Docker on the server.
-  kind: tool
-  system: platform
-  lifecycle: production
-  depends_on: []
-  runs: "k8s tools/Deployment portainer (no nodeSelector, on moudimash99); docker container portainer-agent on the server"
-  manifest: Infra/k8s/tools/portainer.yaml (agent from ~/portainer-agent compose on the server, not in this repo)
-  image: "portainer/portainer-ce; the agent portainer/agent runs in Docker on the server (upstream)"
-  schedule: null
-  url: ["https://portainer.machaka.net", "agent 192.168.1.116:9001 (and 192.168.1.135:9001 via tools/old-address)"]
-  data:
-    - "PVC portainer-data (local-path, under /var/lib/rancher/k3s/storage on the server)"
-    - "Secret tools/portainer-agent (AGENT_SECRET, same as ~/portainer-agent/.env)"
-  code: { repo: none (upstream images), branch: null }
-  deploy: "Change the tag in portainer.yaml and apply; the agent with docker compose in ~/portainer-agent on the server."
-  check: "Readiness/liveness GET /api/system/status on :9000"
-  probes:
-    - {k8s: tools/Deployment/portainer}
-    - {docker: portainer-agent}
-  drift: []
-  notes:
-    - "Cluster-admin ServiceAccount. Its database still holds 192.168.1.135 for the agent (old-address forwards it)."
-  menu:
-    title: Portainer
-    icon: portainer.png
-    description: Containers on the server (Docker) and the cluster
-    widget:
-      type: portainer
-      url: http://portainer.tools.svc
-      env: 1
-      key: '{{HOMEPAGE_VAR_PORTAINER_KEY}}'
-
 - name: beszel
   what: Light monitoring with history and alerts per machine (hub + one agent per node).
   kind: tool
@@ -851,7 +818,7 @@
     - {k8s: tools/Deployment/uptime-kuma}
   drift: []
   notes:
-    - "Monitors and notifications live in its own database. Since 2026-11-23 none uses 192.168.1.135: the Frigate check was moved to 192.168.1.93:5000 in kuma.db (backup kuma.db.bak-2026-11-23 in its data folder). tools/old-address stays for Portainer (agent :9001) and Beszel (:45876), whose own databases still hold .135."
+    - "Monitors and notifications live in its own database. Since 2026-11-23 none uses 192.168.1.135: the Frigate check was moved to 192.168.1.93:5000 in kuma.db (backup kuma.db.bak-2026-11-23 in its data folder). tools/old-address stays for Portainer (agent :9001) and Beszel (:45876), whose own databases still hold .135. Monitor 7 \"Portainer (in cluster)\" paused (active=0) 2026-12-05 when Portainer was retired; backup ~/backups/kuma-2026-12-05-before-portainer on the server."
     - "Add a check with scripts/kuma.js (usage in its header): add-site copies the site checks' settings and puts it on the status page. 11 checks on 2026-11-22: 6 sites (Sites group), Frigate (Home), 4 tools (Tools)."
   menu:
     title: Uptime Kuma
@@ -867,14 +834,14 @@
   kind: tool
   system: lab
   lifecycle: production
-  depends_on: [lab-sites, uptime-kuma, portainer, prometheus]
+  depends_on: [lab-sites, uptime-kuma, prometheus]
   runs: k8s tools/Deployment homepage (no nodeSelector, on moudimash99)
   manifest: Infra/k8s/tools/homepage.yaml (config, Deployment) and homepage-menu.yaml (tiles and layout, made by scripts/menu.py)
   image: "ghcr.io/gethomepage/homepage (upstream)"
   schedule: null
   url: https://lab.machaka.net
   data:
-    - "ConfigMaps homepage and homepage-menu only; Secret tools/homepage-env (HOMEPAGE_VAR_PORTAINER_KEY)"
+    - "ConfigMaps homepage and homepage-menu only; Secret tools/homepage-env (HOMEPAGE_VAR_PORTAINER_KEY, unused since Portainer was retired 2026-12-05)"
   code: { repo: none (upstream image; config in Infra), branch: null }
   deploy: >-
     Tiles: edit the entries' menu: blocks here, `python scripts/menu.py --check`, then `kubectl apply -f
@@ -1200,7 +1167,7 @@
     description: Cloudflare tunnel to nginx, then Traefik or Docker
 
 - name: k3s-system
-  what: "The k3s cluster itself: k3s server, Traefik ingress, CoreDNS, metrics-server, local-path storage, priority classes, old-address forward."
+  what: "The k3s cluster itself: k3s server, Traefik ingress, CoreDNS, metrics-server, local-path storage, priority classes."
   kind: cluster
   system: platform
   lifecycle: production
@@ -1210,7 +1177,7 @@
     traefik (3.7.13), coredns, metrics-server, local-path-provisioner, DaemonSet svclb-traefik (server only)
   manifest: >-
     k3s built-ins (no manifests) plus Infra/k8s/cluster/traefik-config.yaml (HelmChartConfig), priority.yaml
-    (PriorityClasses), old-address.yaml (tools/old-address: 192.168.1.135:5000/9001/45876 to .116/.93)
+    (PriorityClasses)
   image: "k3s's own (Traefik, klipper-lb, CoreDNS, metrics-server, local-path-provisioner); versions come with k3s"
   schedule: "k3s etcd snapshots every 12 h, 5 kept (/var/lib/rancher/k3s/server/db/snapshots; per the README, not checked)"
   url: "Traefik LoadBalancer 192.168.1.116:80/443"
@@ -1230,8 +1197,8 @@
     - {k8s: "kube-system/DaemonSet/svclb-traefik-*"}
   drift:
     - "Live-only objects not in Infra/k8s: apps/Deployment+Service mail-classifier (manifest in Email-remove)."
-    - "old-address uses externalIPs, deprecated in Kubernetes 1.36 (manifest comment)."
   notes:
+    - "2026-12-05 (user): Portainer retired (unused; its admin login was unknown). Deleted by hand: tools Deployment, Service, Ingress, ServiceAccount, the cluster-admin ClusterRoleBinding, Secret portainer-agent; the server's Docker agent stopped (docker compose down in ~/portainer-agent, compose file kept). Kept: PVC tools/portainer-data (k8s/tools/portainer.yaml now holds only it and the tools namespace). With it gone nothing used 192.168.1.135, so tools/old-address and k8s/cluster/old-address.yaml were deleted too (Infra#15). The Cloudflare Access application and the name portainer.machaka.net were left as they are."
     - "2026-11-22: main took in acer-jobs-and-alerts (fast-forward); the PC, GitHub and the server's ~/Infra are on main. The old branches (acer-jobs-and-alerts, homepage-alerts, k8s-homelab, move-to-wifi-ip) are fully merged and can be deleted. The server's ~/Infra keeps two stashes: that day's leftovers (superseded by main) and an older WIP on 9b5e1ae."
     - "Planned: Flux applies the cluster from main (moudimash99/Infra#7); its prerequisites are this file's 'manifest says X, live says Y' drift lines."
     - "Memory eviction on the Acer since 2026-11-24: kubelet-arg in its /etc/rancher/k3s/config.yaml (not in git; backup config.yaml.bak-2026-11-24), eviction-hard memory.available<300Mi (disk 5% kept), eviction-soft <700Mi for 30 s, max pod grace 60 s; allocatable 6,785 -> 6,485 MiB. The server has it too since 2026-11-24 03:11 UTC: /etc/rancher/k3s/config.yaml (new file; the other flags stay in k3s.service), soft <500Mi for 30 s, hard <200Mi; allocatable 7,754 -> 7,554 MiB. Its restart kept the pods and took the API away ~20 s. Infra README 'Memory on the Acer'."
@@ -1320,7 +1287,7 @@
     - {k8s: apps/CronJob/backup-acer, max_age_h: 26}
   drift: []
   notes:
-    - "SQLite files are copied with SQLite's backup API (consistent while the app writes), then quick_check'ed; portainer.db (BoltDB) is copied as a file while Portainer runs."
+    - "SQLite files are copied with SQLite's backup API (consistent while the app writes), then quick_check'ed; portainer.db (BoltDB) is copied as a file (Portainer retired 2026-12-05; its PVC is kept, so the copy no longer changes)."
     - "Tested 2026-11-23: both jobs ran by hand with no failed item; cat-weight's copy, restored into a scratch folder on the server, passed integrity_check with the same 150 weights as live."
     - "Since 2026-11-24 backup-acer writes /srv/apps/bg-taste-match/backup-stamp.json (the time the captions + speakers copy started) after that copy succeeds; Taste Match's audio_prune.py deletes a video's audio only when its captions and speakers are older than that stamp (bg-taste-match#8)."
     - "Left out on purpose: Frigate recordings, bg-taste-match audio and caches, Prometheus, the registry, the session histories in /srv/apps/freemotion/home, the rest of fm-data (git snapshots, made by hand) and code (GitHub). Nothing leaves the house yet: an encrypted copy elsewhere is the user's call (Infra#10)."

@@ -378,18 +378,6 @@ data:
           description: cAdvisor for the server's Docker containers
           icon: mdi-docker
     - Platform:
-      - Portainer:
-          href: https://portainer.machaka.net
-          description: Containers on the server (Docker) and the cluster
-          icon: portainer.png
-          namespace: tools
-          app: portainer
-          podSelector: app=portainer
-          widget:
-            type: portainer
-            url: http://portainer.tools.svc
-            env: 1
-            key: '{{HOMEPAGE_VAR_PORTAINER_KEY}}'
       - Edge proxy:
           description: Cloudflare tunnel to nginx, then Traefik or Docker
           icon: cloudflare.png
@@ -535,12 +523,6 @@ data:
        "what": "Every night at 22:02: every visit to the bowls from 22:00 the day before to 22:00 on video, emailed to the owner sped up to fit, and at…",
        "url": "https://catcam.machaka.net/food"
       },
-      "portainer": {
-       "group": "Platform",
-       "title": "Portainer",
-       "what": "Web UI for the cluster and for Docker on the server",
-       "url": "https://portainer.machaka.net"
-      },
       "beszel": {
        "group": "Monitoring",
        "title": "Beszel",
@@ -610,7 +592,7 @@ data:
       "k3s-system": {
        "group": "Platform",
        "title": "k3s cluster",
-       "what": "The k3s cluster itself: k3s server, Traefik ingress, CoreDNS, metrics-server, local-path storage, priority classes, old-address forward",
+       "what": "The k3s cluster itself: k3s server, Traefik ingress, CoreDNS, metrics-server, local-path storage, priority classes",
        "url": null
       },
       "registry": {
@@ -759,12 +741,6 @@ data:
       "tools/CronJob/cat-feeding": {
        "service": "cat-feeding",
        "max_age_h": 26
-      },
-      "tools/Deployment/portainer": {
-       "service": "portainer"
-      },
-      "docker:portainer-agent": {
-       "service": "portainer"
       },
       "tools/Deployment/beszel": {
        "service": "beszel"
@@ -915,14 +891,13 @@ data:
       "metrics-server": "k3s: live CPU and memory for kubectl top",
       "node-exporter": "Machine CPU, memory, disks and temperatures",
       "nvidia-gpu-exporter": "The GTX 1050's load, memory and heat",
-      "portainer": "Web page for Docker and Kubernetes",
       "process-exporter": "Memory per program outside containers",
       "prometheus": "Collects every metric every 30 s, keeps 15 days",
       "registry": "Local image store (not used yet)",
       "source-controller": "Flux: pulls the Infra repo from GitHub",
       "spirit-island": "Spirit Island site",
       "svclb-traefik": "k3s: passes ports 80/443 on each machine to Traefik",
-      "svclb-traefik-*": "The k3s cluster itself: k3s server, Traefik ingress, CoreDNS, metrics-server, local-path storage, priority classes, old-address forward",
+      "svclb-traefik-*": "The k3s cluster itself: k3s server, Traefik ingress, CoreDNS, metrics-server, local-path storage, priority classes",
       "traefik": "Web front door: sends each site's traffic to its pod",
       "unmatched": "Unmatched matcher site",
       "unmatched-restart": "Restarts the Unmatched site on Mondays",

@@ -42,8 +42,8 @@ was 724 MiB free). Restarting k3s there keeps the pods running but takes the API
 reserved for the system on the server, and pods book ~60% of it, so its bookings were left as they were. With
 eviction on, the first to go there are homelab-normal pods over their booking (llm-gateway, uptime-kuma).
 
-Uptime Kuma, Beszel and Portainer still hold `.135` in their own databases. `k8s/cluster/old-address.yaml`
-forwards those ports to `.116`, so they keep working without that address on the server.
+Nothing uses `.135` any more: Uptime Kuma moved on 2026-11-23, Beszel on 2026-12-04, and Portainer was retired on
+2026-12-05, so the forwarder `k8s/cluster/old-address.yaml` was deleted (Infra#15).
 
 ## The Acer worker
 
@@ -262,7 +262,6 @@ Never `docker compose up` an app that runs in the cluster: two copies would writ
 
 | Tool | Address | Login | What it does |
 |---|---|---|---|
-| Portainer | portainer.machaka.net | `admin` | Containers and pods: the cluster (`homelab`) and Docker on the server (`server-docker`, through `~/portainer-agent` on the server) |
 | Beszel | beszel.machaka.net | owner's email | CPU, memory, disk, network and Docker containers per machine, with history. One agent per node |
 | Uptime Kuma | status.machaka.net | `admin` | Checks each site and tool every minute; its status page `homelab` feeds the home page |
 | Home page | lab.machaka.net | (Cloudflare only) | Homepage (`k8s/tools/homepage.yaml`): the menu, one tile per entry in `services.yaml`, grouped by system, made by `scripts/menu.py` into `k8s/tools/homepage-menu.yaml` (edit the entries' `menu:` blocks, run it, apply, restart Homepage). Job tiles show the time since the last good run; Taste Match, Deals and Cat cam read the lab's `/api/summary/*` |
@@ -383,13 +382,12 @@ Not in this repo. Made on the server with `sudo k3s kubectl create secret ...`:
 | apps/unmatched-env | `~/unmatched_matcher/.env` |
 | apps/website-env | `~/Personal-Website/.env` |
 | apps/freemotion-hub | `~/freemotion-hub/.env`: AGENT_KEYS, CF_TEAM, CF_AUD, ALLOWED_EMAILS |
-| tools/portainer-agent | AGENT_SECRET, same as `~/portainer-agent/.env` |
 | tools/beszel-agent | KEY: the Beszel hub's public key (from `id_ed25519` in its volume) |
-| tools/tool-logins | passwords of Portainer, Beszel, Uptime Kuma |
+| tools/tool-logins | passwords of Portainer (retired 2026-12-05), Beszel, Uptime Kuma |
 | monitoring/grafana-admin | admin-user, admin-password |
 | tools/alert-smtp | user, password (Gmail app password), to |
 | tools/lab-bgg | BGG_TOKEN, the same as in bg-taste-match's `.env` on the Acer (Taste Match's "Find yours" reads visitors' BGG ratings with it) |
-| tools/homepage-env | HOMEPAGE_VAR_PORTAINER_KEY: a Portainer API key named "homepage" |
+| tools/homepage-env | HOMEPAGE_VAR_PORTAINER_KEY: a Portainer API key named "homepage" (unused since Portainer was retired, 2026-12-05) |
 | tools/lab-intake | token: the PC's reports to the lab (the PC keeps it in %USERPROFILE%\.lab-token; `lab/pc-report/install.ps1` makes both) |
 
 Read a password in your own terminal:
