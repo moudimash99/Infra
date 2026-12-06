@@ -1436,17 +1436,22 @@
 
 - name: gmail-mail-chat
   what: >-
-    A Claude conversation after each 17:00 review, in the desktop app on the PC: it opens with the review and his
-    notebook, then he talks it over (reads any email read-only, notes what he did, drafts on request). The notebook
-    carries what he says from day to day, and the 17:00 review reads it too.
+    One ongoing Claude conversation about the daily mail review, reachable from his phone (Remote Control): it wakes
+    itself each evening after the 17:00 review, opens with the review and his notebook, then he talks it over (reads
+    any email read-only, notes what he did, drafts on request). The notebook carries what he says, and the 17:00
+    review reads it too.
   kind: pc-task
   system: gmail
   lifecycle: experimental
   depends_on: [gmail-daily-review]
-  runs: 'Claude desktop app scheduled task mail-chat (C:\Users\Moudimash99\.claude\scheduled-tasks\mail-chat\SKILL.md), default model; runs only while the app is open, else at its next start'
+  runs: >-
+    Claude desktop app session "Mail chat (ongoing)" (local_3cf1fd37-ca60-47f6-afae-257946a948f0, started
+    2026-12-06, Remote Control on) with its own daily in-session timer (CronCreate "25 17 * * *", fires about 17:55);
+    backup: desktop scheduled task mail-chat (C:\Users\Moudimash99\.claude\scheduled-tasks\mail-chat\SKILL.md, 18:10,
+    18:19 when set) opens a chat at the PC only if the ongoing chat did not open today's review. Default model.
   manifest: null
   image: null
-  schedule: "daily 17:20 (the app adds up to 15 min: 17:29 when made)"
+  schedule: "daily about 17:55 (in-session timer); backup check 18:19"
   url: null
   data:
     - "Email-remove\\Email-remove mail-notebook.md (his notebook: Standing wishes, Waiting on, Done, Archive; gitignored)"
@@ -1454,20 +1459,21 @@
   code:
     repo: C:\Users\Moudimash99\Documents\Coding\Email-remove\Email-remove (repo github.com/moudimash99/Email-remove, private; mail_chat.py)
     branch: main
-    deployed: "in place (mail_chat.py 2026-12-06); the chat's instructions are the task's SKILL.md, not in git"
-  deploy: "Edit mail_chat.py in place; change the instructions by editing the task in the app (or its SKILL.md)."
-  check: "A chat in the app's sidebar each day after 17:20; reviews\\chat-opened.stamp under a day old"
+    deployed: "in place (mail_chat.py 2026-12-06); the chat's instructions are its first message and the backup task's SKILL.md, not in git"
+  deploy: "Edit mail_chat.py in place. Instructions: tell the ongoing chat; the backup's in the app's task editor."
+  check: "reviews\\chat-opened.stamp under a day old; the ongoing chat's remoteControlState on (ccd get_session)"
   probes:
     - {file_age: 'C:\Users\Moudimash99\Documents\Coding\Email-remove\Email-remove\reviews\chat-opened.stamp', max_age_min: 1560}
   drift: []
   notes:
-    - "Made 2026-12-06 at the user's request: a back-and-forth on the daily review that remembers what he says (\"if I say I did X, it remembers\"), the email kept as well; the self-opening chat on the default model."
+    - "Made 2026-12-06 at the user's request: a back-and-forth on the daily review that remembers what he says (\"if I say I did X, it remembers\"), the email kept as well, the default model, and reachable from his phone (\"really important\")."
+    - "Why this shape (tested 2026-12-06): a desktop scheduled run starts with Remote Control off and, with nobody at the PC, may neither turn it on nor message another session (\"needs a person's approval, and nobody has opened this scheduled run\"). A chat he started keeps Remote Control, and its own timer wakes it."
+    - "The in-session timer dies when the app or the session restarts and expires after 30 days; the chat re-arms it whenever he writes, and the 18:19 backup says so when it did not fire."
     - "Changes to his mail (drafts, sending, moving) only on his yes in the chat; archiver changes are left for a coding session. Moving an email back to the inbox is not offered: the archiver would take it out again."
-    - "Remote Control (phone): the app's 'connect new sessions' switch does not cover scheduled runs (seen 2026-12-06, the test run came up off). The chat's first step turns it on for itself; the first approval is kept on the task."
   menu:
     title: Mail chat
     icon: mdi-chat-processing
-    description: Talk over the daily review in Claude, 17:20 on the PC
+    description: Talk over the daily review in Claude, phone too, from about 18:00
 
 - name: gmail-open-review
   what: >-

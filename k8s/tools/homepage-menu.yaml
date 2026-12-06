@@ -231,7 +231,7 @@ data:
           description: Review of the archiver's decisions, 17:00 on the PC
           icon: mdi-email-check
       - Mail chat:
-          description: Talk over the daily review in Claude, 17:20 on the PC
+          description: Talk over the daily review in Claude, phone too, from about 18:00
           icon: mdi-chat-processing
       - Mail review now:
           href: https://lab.machaka.net/mail-review/
@@ -643,7 +643,7 @@ data:
       "gmail-mail-chat": {
        "group": "Gmail",
        "title": "Mail chat",
-       "what": "A Claude conversation after each 17:00 review, in the desktop app on the PC: it opens with the review and his notebook, then he talks it…",
+       "what": "One ongoing Claude conversation about the daily mail review, reachable from his phone (Remote Control): it wakes itself each evening after…",
        "url": null
       },
       "gmail-open-review": {
