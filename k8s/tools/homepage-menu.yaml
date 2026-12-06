@@ -230,6 +230,9 @@ data:
       - Daily review:
           description: Review of the archiver's decisions, 17:00 on the PC
           icon: mdi-email-check
+      - Mail chat:
+          description: Talk over the daily review in Claude, 17:20 on the PC
+          icon: mdi-chat-processing
       - Mail review now:
           href: https://lab.machaka.net/mail-review/
           description: What is still open in 30 days of mail, by email
@@ -635,6 +638,12 @@ data:
        "group": "Gmail",
        "title": "Daily review",
        "what": "Daily review email of the archiver's decisions (Email-remove daily_review.py, with ml/audit.py's model check)",
+       "url": null
+      },
+      "gmail-mail-chat": {
+       "group": "Gmail",
+       "title": "Mail chat",
+       "what": "A Claude conversation after each 17:00 review, in the desktop app on the PC: it opens with the review and his notebook, then he talks it…",
        "url": null
       },
       "gmail-open-review": {

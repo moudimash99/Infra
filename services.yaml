@@ -1413,23 +1413,60 @@
   url: null
   data:
     - "Email-remove\\Email-remove review.log, review_state.json (PC)"
+    - "Reads mail-notebook.md (the mail chat's notebook, gitignored) into its instructions; writes each review it sends to reviews\\<date-time>.txt + .json and reviews\\latest.txt (gitignored), for the mail chat"
     - "shadow.jsonl, gemma.jsonl, archiver.log: copied from the Acer's /srv/apps/email-remove by review_with_acer_files.py before each review (each only if the copy worked; the records only if they did not shrink; a half-written last line dropped)"
   code:
     repo: C:\Users\Moudimash99\Documents\Coding\Email-remove\Email-remove (repo github.com/moudimash99/Email-remove, private)
     branch: main
-    deployed: "in place (daily_review.py 2026-11-11 19:05; review_with_acer_files.py 2026-11-20)"
+    deployed: "in place (daily_review.py 2026-12-06, the notebook and saved reviews; review_with_acer_files.py 2026-11-20)"
   deploy: "Edit in place."
   check: "Good run within 48 h"
   probes:
     - {pc_task: "\\GmailDailyReview"}
+    - {file_age: 'C:\Users\Moudimash99\Documents\Coding\Email-remove\Email-remove\reviews\latest.txt', max_age_min: 1560}
   drift:
     - "Still a PC job: the review asks codex, the Gemini website, agy and two Claude accounts through this PC's command-line logins (REVIEW_LLMS), and ml/audit.py uses Claude. Moving it to the Acer means either fresh logins on the cluster or switching its reviewers to the llm-gateway: the user's call (parked 2026-11-20)."
   notes:
     - "Since 2026-11-20 the archiver runs on the Acer, so the review's wrapper copies its records here first (REVIEW_COPY_ONLY=1 runs just the copy)."
+    - "Since 2026-12-06 it reads his notebook (see gmail-mail-chat): items he marked done are tagged \"(you noted ...)\" and kept out of the subject line, never dropped; the notebook never hides an auto-archived-by-mistake email. The email's first line points to the mail chat."
   menu:
     title: Daily review
     icon: mdi-email-check
     description: Review of the archiver's decisions, 17:00 on the PC
+
+- name: gmail-mail-chat
+  what: >-
+    A Claude conversation after each 17:00 review, in the desktop app on the PC: it opens with the review and his
+    notebook, then he talks it over (reads any email read-only, notes what he did, drafts on request). The notebook
+    carries what he says from day to day, and the 17:00 review reads it too.
+  kind: pc-task
+  system: gmail
+  lifecycle: experimental
+  depends_on: [gmail-daily-review]
+  runs: 'Claude desktop app scheduled task mail-chat (C:\Users\Moudimash99\.claude\scheduled-tasks\mail-chat\SKILL.md), default model; runs only while the app is open, else at its next start'
+  manifest: null
+  image: null
+  schedule: "daily 17:20 (the app adds up to 15 min: 17:29 when made)"
+  url: null
+  data:
+    - "Email-remove\\Email-remove mail-notebook.md (his notebook: Standing wishes, Waiting on, Done, Archive; gitignored)"
+    - "Reads reviews\\ (written by gmail-daily-review); mail_chat.py reads the 3 accounts read-only over IMAP (BODY.PEEK) and stamps reviews\\chat-opened.stamp"
+  code:
+    repo: C:\Users\Moudimash99\Documents\Coding\Email-remove\Email-remove (repo github.com/moudimash99/Email-remove, private; mail_chat.py)
+    branch: main
+    deployed: "in place (mail_chat.py 2026-12-06); the chat's instructions are the task's SKILL.md, not in git"
+  deploy: "Edit mail_chat.py in place; change the instructions by editing the task in the app (or its SKILL.md)."
+  check: "A chat in the app's sidebar each day after 17:20; reviews\\chat-opened.stamp under a day old"
+  probes:
+    - {file_age: 'C:\Users\Moudimash99\Documents\Coding\Email-remove\Email-remove\reviews\chat-opened.stamp', max_age_min: 1560}
+  drift: []
+  notes:
+    - "Made 2026-12-06 at the user's request: a back-and-forth on the daily review that remembers what he says (\"if I say I did X, it remembers\"), the email kept as well; the self-opening chat on the default model."
+    - "Changes to his mail (drafts, sending, moving) only on his yes in the chat; archiver changes are left for a coding session. Moving an email back to the inbox is not offered: the archiver would take it out again."
+  menu:
+    title: Mail chat
+    icon: mdi-chat-processing
+    description: Talk over the daily review in Claude, 17:20 on the PC
 
 - name: gmail-open-review
   what: >-
