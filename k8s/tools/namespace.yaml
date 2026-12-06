@@ -1,0 +1,6 @@
+# The tools namespace (Homepage, the lab, Uptime Kuma, Beszel, ...). It was declared in portainer.yaml until Portainer
+# was retired (2026-12-05) and its data deleted (2026-12-06, the user's OK; Infra#15).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tools

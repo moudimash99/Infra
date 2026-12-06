@@ -1,5 +1,6 @@
 # lab.machaka.net: one page with every site and tool, each with its live numbers (Homepage).
-# Its Portainer API key is in the Secret homepage-env (HOMEPAGE_VAR_PORTAINER_KEY). The Uptime Kuma widget
+# Secret homepage-env is optional and absent since 2026-12-06 (it held only the retired Portainer's key); put
+# HOMEPAGE_VAR_* keys there for a widget that needs one. The Uptime Kuma widget
 # reads Kuma's status page "homelab". Beszel's and Grafana's widgets would need admin logins (a Beszel
 # superuser, a Grafana server admin), so those two tiles only check that the tool answers.
 # The tiles and their layout (services.yaml, settings.yaml) come from ConfigMap homepage-menu, which
@@ -103,7 +104,7 @@ spec:
             # The names it answers to: the public one, the probe's, and a port-forward's.
             - { name: HOMEPAGE_ALLOWED_HOSTS, value: "lab.machaka.net,$(MY_POD_IP):3000,localhost:3000" }
           envFrom:
-            - secretRef: { name: homepage-env }
+            - secretRef: { name: homepage-env, optional: true }
           ports:
             - { name: http, containerPort: 3000 }
           readinessProbe:

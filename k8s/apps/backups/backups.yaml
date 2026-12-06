@@ -215,9 +215,6 @@ data:
                 for db in ("data.db", "auxiliary.db"):
                     if os.path.exists(f"{st}/{pvc}/{db}"):
                         step(f"beszel {db}", sqlite_copy, f"{st}/{pvc}/{db}", f"{out}/beszel/{db}")
-            elif pvc.endswith("_tools_portainer-data"):
-                # BoltDB, copied as a file while Portainer runs: may need Portainer's own restore if it is mid-write.
-                step("portainer portainer.db", file_copy, f"{st}/{pvc}/portainer.db", f"{out}/portainer/portainer.db")
         # The newest by time: names differ (etcd-snapshot-<node>-<ts>, pre-move-116-...), so not by name.
         snaps = sorted(os.listdir("/src/k3s-snapshots"), key=lambda n: os.path.getmtime(f"/src/k3s-snapshots/{n}"))
         if snaps:

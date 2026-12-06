@@ -383,11 +383,11 @@ Not in this repo. Made on the server with `sudo k3s kubectl create secret ...`:
 | apps/website-env | `~/Personal-Website/.env` |
 | apps/freemotion-hub | `~/freemotion-hub/.env`: AGENT_KEYS, CF_TEAM, CF_AUD, ALLOWED_EMAILS |
 | tools/beszel-agent | KEY: the Beszel hub's public key (from `id_ed25519` in its volume) |
-| tools/tool-logins | passwords of Portainer (retired 2026-12-05), Beszel, Uptime Kuma |
+| tools/tool-logins | passwords of Beszel, Uptime Kuma |
 | monitoring/grafana-admin | admin-user, admin-password |
 | tools/alert-smtp | user, password (Gmail app password), to |
 | tools/lab-bgg | BGG_TOKEN, the same as in bg-taste-match's `.env` on the Acer (Taste Match's "Find yours" reads visitors' BGG ratings with it) |
-| tools/homepage-env | HOMEPAGE_VAR_PORTAINER_KEY: a Portainer API key named "homepage" (unused since Portainer was retired, 2026-12-05) |
+| tools/homepage-env | optional, absent since 2026-12-06 (it held only the retired Portainer's key); `HOMEPAGE_VAR_*` keys for Homepage widgets |
 | tools/lab-intake | token: the PC's reports to the lab (the PC keeps it in %USERPROFILE%\.lab-token; `lab/pc-report/install.ps1` makes both) |
 
 Read a password in your own terminal:

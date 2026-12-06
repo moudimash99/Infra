@@ -819,7 +819,7 @@
     - {k8s: tools/Deployment/uptime-kuma}
   drift: []
   notes:
-    - "Monitors and notifications live in its own database. Since 2026-11-23 none uses 192.168.1.135: the Frigate check was moved to 192.168.1.93:5000 in kuma.db (backup kuma.db.bak-2026-11-23 in its data folder). tools/old-address stays for Portainer (agent :9001) and Beszel (:45876), whose own databases still hold .135. Monitor 7 \"Portainer (in cluster)\" paused (active=0) 2026-12-05 when Portainer was retired; backup ~/backups/kuma-2026-12-05-before-portainer on the server."
+    - "Monitors and notifications live in its own database. Since 2026-11-23 none uses 192.168.1.135: the Frigate check was moved to 192.168.1.93:5000 in kuma.db (backup kuma.db.bak-2026-11-23 in its data folder). tools/old-address stays for Portainer (agent :9001) and Beszel (:45876), whose own databases still hold .135. Monitor 7 \"Portainer (in cluster)\" paused 2026-12-05 when Portainer was retired and deleted 2026-12-06 (backups ~/backups/kuma-2026-12-05-before-portainer and kuma-2026-12-06-before-delete-portainer on the server)."
     - "Add a check with scripts/kuma.js (usage in its header): add-site copies the site checks' settings and puts it on the status page. 11 checks on 2026-11-22: 6 sites (Sites group), Frigate (Home), 4 tools (Tools)."
   menu:
     title: Uptime Kuma
@@ -842,7 +842,7 @@
   schedule: null
   url: https://lab.machaka.net
   data:
-    - "ConfigMaps homepage and homepage-menu only; Secret tools/homepage-env (HOMEPAGE_VAR_PORTAINER_KEY, unused since Portainer was retired 2026-12-05)"
+    - "ConfigMaps homepage and homepage-menu only; Secret tools/homepage-env is optional and absent since 2026-12-06 (it held only the retired Portainer's key)"
   code: { repo: none (upstream image; config in Infra), branch: null }
   deploy: >-
     Tiles: edit the entries' menu: blocks here, `python scripts/menu.py --check`, then `kubectl apply -f
@@ -1199,7 +1199,7 @@
   drift:
     - "Live-only objects not in Infra/k8s: apps/Deployment+Service mail-classifier (manifest in Email-remove)."
   notes:
-    - "2026-12-05 (user): Portainer retired (unused; its admin login was unknown). Deleted by hand: tools Deployment, Service, Ingress, ServiceAccount, the cluster-admin ClusterRoleBinding, Secret portainer-agent; the server's Docker agent stopped (docker compose down in ~/portainer-agent, compose file kept). Kept: PVC tools/portainer-data (k8s/tools/portainer.yaml now holds only it and the tools namespace). With it gone nothing used 192.168.1.135, so tools/old-address and k8s/cluster/old-address.yaml were deleted too (Infra#15). The Cloudflare Access application and the name portainer.machaka.net were left as they are."
+    - "2026-12-05 (user): Portainer retired (unused; its admin login was unknown). Deleted by hand: tools Deployment, Service, Ingress, ServiceAccount, the cluster-admin ClusterRoleBinding, Secret portainer-agent; the server's Docker agent stopped (docker compose down in ~/portainer-agent, compose file kept). Kept: PVC tools/portainer-data (k8s/tools/portainer.yaml now holds only it and the tools namespace). With it gone nothing used 192.168.1.135, so tools/old-address and k8s/cluster/old-address.yaml were deleted too (Infra#15). The Cloudflare Access application and the name portainer.machaka.net were left as they are. 2026-12-06 (user: delete the leftovers): PVC tools/portainer-data deleted (its last copies are in the nightly backups until they age out, 7 nights), its password taken out of tools/tool-logins, Secret tools/homepage-env deleted, Kuma monitor 7 deleted, ~/portainer-agent and the image portainer/agent:2.45.3 removed from the server; k8s/tools/portainer.yaml became namespace.yaml (the tools namespace only)."
     - "2026-11-22: main took in acer-jobs-and-alerts (fast-forward); the PC, GitHub and the server's ~/Infra are on main. The old branches (acer-jobs-and-alerts, homepage-alerts, k8s-homelab, move-to-wifi-ip) are fully merged and can be deleted. The server's ~/Infra keeps two stashes: that day's leftovers (superseded by main) and an older WIP on 9b5e1ae."
     - "Planned: Flux applies the cluster from main (moudimash99/Infra#7); its prerequisites are this file's 'manifest says X, live says Y' drift lines."
     - "Memory eviction on the Acer since 2026-11-24: kubelet-arg in its /etc/rancher/k3s/config.yaml (not in git; backup config.yaml.bak-2026-11-24), eviction-hard memory.available<300Mi (disk 5% kept), eviction-soft <700Mi for 30 s, max pod grace 60 s; allocatable 6,785 -> 6,485 MiB. The server has it too since 2026-11-24 03:11 UTC: /etc/rancher/k3s/config.yaml (new file; the other flags stay in k3s.service), soft <500Mi for 30 s, hard <200Mi; allocatable 7,754 -> 7,554 MiB. Its restart kept the pods and took the API away ~20 s. Infra README 'Memory on the Acer'."
@@ -1275,7 +1275,7 @@
     backup-acer: "20 3 * * * Europe/Paris (the mail classifier sleeps then)"
   url: null
   data:
-    - "Server: /srv/backups/nightly/server/<day> (hub.db, Free Motion's records (freemotion-records.tar.gz and its manifest freemotion-records.json), the personal site's tracking data, uptime-kuma, grafana, beszel, portainer) and /srv/backups/nightly/acer/<day> (from the Acer); /srv/backups/server-only/<day> (the driver logins only, the newest k3s snapshot and the token: not exported, not copied to the Acer)"
+    - "Server: /srv/backups/nightly/server/<day> (hub.db, Free Motion's records (freemotion-records.tar.gz and its manifest freemotion-records.json), the personal site's tracking data, uptime-kuma, grafana, beszel; portainer until 2026-12-05) and /srv/backups/nightly/acer/<day> (from the Acer); /srv/backups/server-only/<day> (the driver logins only, the newest k3s snapshot and the token: not exported, not copied to the Acer)"
     - "Acer: /var/backups/nightly/server/<day> (the server's latest night)"
     - "The Acer's copies: cat-weight, boardxplorer, unmatched, Games.db, bgtaste.db, captions and speakers, lab.db, email-remove, frigate config and frigate.db, cat-monitor reports"
     - "Folders 700, files 600, uid 1000; 7 nights kept in each place; ~51 MB (server, exported; Free Motion's records ~5 MB of it), ~17 MB (server only) and ~380 MB (Acer) a night"
@@ -1288,7 +1288,7 @@
     - {k8s: apps/CronJob/backup-acer, max_age_h: 26}
   drift: []
   notes:
-    - "SQLite files are copied with SQLite's backup API (consistent while the app writes), then quick_check'ed; portainer.db (BoltDB) is copied as a file (Portainer retired 2026-12-05; its PVC is kept, so the copy no longer changes)."
+    - "SQLite files are copied with SQLite's backup API (consistent while the app writes), then quick_check'ed. portainer.db was copied too until its PVC was deleted on 2026-12-06."
     - "Tested 2026-11-23: both jobs ran by hand with no failed item; cat-weight's copy, restored into a scratch folder on the server, passed integrity_check with the same 150 weights as live."
     - "Since 2026-11-24 backup-acer writes /srv/apps/bg-taste-match/backup-stamp.json (the time the captions + speakers copy started) after that copy succeeds; Taste Match's audio_prune.py deletes a video's audio only when its captions and speakers are older than that stamp (bg-taste-match#8)."
     - "Left out on purpose: Frigate recordings, bg-taste-match audio and caches, Prometheus, the registry, the session histories in /srv/apps/freemotion/home, the rest of fm-data (git snapshots, made by hand) and code (GitHub). Nothing leaves the house yet: an encrypted copy elsewhere is the user's call (Infra#10)."
