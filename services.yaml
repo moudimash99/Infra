@@ -1463,6 +1463,7 @@
   notes:
     - "Made 2026-12-06 at the user's request: a back-and-forth on the daily review that remembers what he says (\"if I say I did X, it remembers\"), the email kept as well; the self-opening chat on the default model."
     - "Changes to his mail (drafts, sending, moving) only on his yes in the chat; archiver changes are left for a coding session. Moving an email back to the inbox is not offered: the archiver would take it out again."
+    - "Remote Control (phone): the app's 'connect new sessions' switch does not cover scheduled runs (seen 2026-12-06, the test run came up off). The chat's first step turns it on for itself; the first approval is kept on the task."
   menu:
     title: Mail chat
     icon: mdi-chat-processing
