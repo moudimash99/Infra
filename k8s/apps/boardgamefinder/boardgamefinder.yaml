@@ -15,7 +15,9 @@
 # address: the PC, the server and the Acer share one public address, yet on 12-02 one label got the bare page while
 # others got full pages. Each label is cut after about 300 loads (11-26, 12-02 twice) and the cut lasts more than a
 # day. So the fetcher takes turns between the 5 labels in BGF_USER_AGENTS, one fresh Chrome (50 loads) each, at
-# most 280 loads per label a window (BGF_LOADS_PER_LABEL; the cut comes near 295, PC and Acer alike): about 1,400 loads a day. A cut-off label is dropped for
+# most its allowance for the day (since 2026-12-06, the user's call: 120 to start, up a fifth when not refused, half when
+# refused, a day's rest when refused from the start, 30 to 300; BGF_LOADS_PER_LABEL is now only for test runs). The
+# day checks as many game pages as the allowances leave room for, those checked longest ago first. A cut-off label is dropped for
 # the window and the others go on. None is a Linux Chrome (both cut off on 12-02) or a Windows Chrome (the PC's and
 # the user's own browser). The user accepts that Okkazeo may block the house's address.
 # Random waits (12-03, the user's call): each gap between pages is the planned spread x 0.5-1.5 (never under 20 s),
@@ -50,7 +52,7 @@ spec:
           priorityClassName: batch-make-room
           containers:
             - name: pipeline
-              image: docker.io/library/boardgamefinder:2026-12-06a
+              image: docker.io/library/boardgamefinder:2026-12-06b
               imagePullPolicy: Never
               envFrom:
                 - secretRef: { name: boardgamefinder }
@@ -109,7 +111,7 @@ spec:
           priorityClassName: batch-high
           containers:
             - name: fetch
-              image: docker.io/library/boardgamefinder:2026-12-06a
+              image: docker.io/library/boardgamefinder:2026-12-06b
               imagePullPolicy: Never
               command: ["python", "scripts/fetch_pages.py"]
               env:
