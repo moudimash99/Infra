@@ -19,9 +19,12 @@ change any code with "exit_codes"):
               heat_pause_minutes (a marker file in work_dir, which --dry-run shows)
   130         interrupted from outside (Ctrl+C, a shutdown): back to the queue untried, and the run ends
   any other   counts a try, as 1
-Ctrl+C on the worker itself also puts the item back untried. A run starts by deleting any *.tmp left in work_dir by
-a run that was cut off (the command writes <output>.tmp and renames it). If this machine goes to sleep the lease
-runs out and the hub puts the item back by itself.
+Ctrl+C on the worker itself also puts the item back untried. A run starts (holding the lock, before it claims) by
+deleting what a run that was cut off (a power cut, a kill) left in work_dir: only names of the worker's own form,
+<key><suffix> with a key as the hub allows (letters, digits, _ and -) and a suffix one of .input, a kind's output_ext,
+a media extension (LEFTOVER_MEDIA) or any of these + .tmp (the command writes <output>.tmp and renames it). Never
+worker.lock, worker.log, heat-pause, the items' .log files, a folder or anything else. If this machine goes to sleep
+the lease runs out and the hub puts the item back by itself.
 
   python worker.py [--config ~/.gpu-worker.json] [--once] [--dry-run]
     --dry-run  prints whether it may work now, and why not, then exits (claims nothing)
@@ -48,6 +51,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -91,15 +95,48 @@ def heat_pause_until(work_dir):
         return None
 
 
-def clear_leftovers(work_dir):
-    """Deletes the *.tmp files a cut-off run left in work_dir (call it only while holding the run's lock)."""
+KEY_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")     # the hub's keys (hub.py): YouTube ids and the like
+LEFTOVER_MEDIA = (".m4a", ".webm", ".opus", ".mp3", ".ogg", ".oga", ".wav", ".flac", ".aac", ".mka", ".mp4", ".m4v",
+                  ".mkv", ".mov", ".avi", ".3gp")   # inputs keep the hub's extension (run_item)
+NEVER_CLEARED = ("worker.lock", "worker.log", HEAT_FILE)
+
+
+def leftover_suffixes(conf):
+    """The suffixes of the files run_item writes in work_dir (lower case): .input, each kind's output_ext, the media
+    extensions an input is renamed to, and each of these + .tmp. Not .log: the items' logs are kept on purpose."""
+    base = {".input", ".out", *LEFTOVER_MEDIA,
+            *(k.get("output_ext", ".out").lower() for k in conf["kinds"].values())}
+    base = {b for b in base if b.startswith(".") and len(b) > 1} - {".log", ".lock"}   # a bare "json3" never
+    return base | {b + ".tmp" for b in base}
+
+
+def is_leftover(name, suffixes):
+    """True when name is <key><suffix>, a file run_item writes for an item."""
+    if name in NEVER_CLEARED:
+        return False
+    low = name.lower()
+    return any(low.endswith(s) and KEY_RE.match(name[:-len(s)]) for s in suffixes)
+
+
+def clear_leftovers(conf):
+    """Deletes the inputs, outputs and *.tmp a cut-off run left in work_dir (only names of the worker's own form, see
+    is_leftover). Call it only while holding the run's lock and no item: then every such file belongs to no item."""
+    work_dir, suffixes, total, count = conf["work_dir"], leftover_suffixes(conf), 0, 0
     for name in sorted(os.listdir(work_dir)):
-        if name.endswith(".tmp"):
-            try:
-                os.remove(os.path.join(work_dir, name))
-                log(f"deleted {name}, left by a run that was cut off")
-            except OSError as e:
-                log(f"could not delete {name}: {e}")
+        path = os.path.join(work_dir, name)
+        if not is_leftover(name, suffixes) or os.path.islink(path) or not os.path.isfile(path):
+            continue
+        try:
+            st = os.stat(path)
+            os.remove(path)
+        except OSError as e:
+            log(f"could not delete {name}: {e}")
+            continue
+        size, age_h = st.st_size / 2 ** 20, max(0.0, time.time() - st.st_mtime) / 3600
+        log(f"deleted {name} ({size:.1f} MiB, {age_h:.1f} h old), left by a run that was cut off")
+        total, count = total + st.st_size, count + 1
+    if count:
+        log(f"deleted {count} leftover file{'s' if count > 1 else ''}, {total / 2 ** 20:.1f} MiB in all")
 
 
 def log(msg):
@@ -466,7 +503,7 @@ def run(conf, client, gates, once=False, clock=time.monotonic):
         return {}
     counts, end = {}, clock() + conf["max_minutes"] * 60
     try:
-        clear_leftovers(conf["work_dir"])
+        clear_leftovers(conf)
         while clock() < end:
             reason = gates.why_not(starting=True)
             if reason:

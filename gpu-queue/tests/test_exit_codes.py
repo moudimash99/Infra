@@ -168,3 +168,37 @@ def test_ctrl_c_on_the_worker_puts_the_item_back_untried(tmp_path):
         run(conf, q, CtrlC(conf))
     assert time.monotonic() - t0 < 15                       # the command was stopped, not waited for
     assert q.ends() == [("release", "the worker was interrupted")]
+
+
+def test_inputs_and_outputs_left_by_a_killed_worker_are_deleted_and_nothing_else(tmp_path, capsys):
+    conf = make_conf(tmp_path, 0)
+    conf["kinds"]["other"] = {"command": ["unused"]}           # no output_ext: run_item writes <key>.out
+    work = conf["work_dir"]
+    os.makedirs(work)
+    gone = ["k1.input", "k2.m4a", "K-3_x.WEBM", "k4.json3", "k5.json3.tmp", "k6.out", "k7.m4a.tmp", "zzz.json3.tmp"]
+    kept = ["worker.log", "old.log", "notes.txt", "bad key!.m4a", "k8.json", "readme.md", "x.y.m4a", "k9.json3.bak"]
+    for name in gone + kept:
+        with open(os.path.join(work, name), "wb") as f:
+            f.write(b"x" * 2048)
+    with open(os.path.join(work, worker.HEAT_FILE), "w") as f:  # a heat stop that is over: the gate lets it work
+        f.write("1\n")
+    os.makedirs(os.path.join(work, "d.m4a"))                   # a folder, even one with a leftover's name
+    old = time.time() - 5 * 3600
+    os.utime(os.path.join(work, "k2.m4a"), (old, old))
+    q = FakeQueue("a")
+    assert run(conf, q, Gates(conf)) == {"done": 1}
+    assert sorted(os.listdir(work)) == sorted(kept + [worker.HEAT_FILE, "d.m4a", "a.log", "worker.lock"])
+    out = capsys.readouterr().out
+    assert "deleted k2.m4a (0.0 MiB, 5.0 h old)" in out
+    assert "deleted 8 leftover files, 0.0 MiB in all" in out
+
+
+def test_is_leftover_only_takes_the_workers_own_names():
+    conf = {"kinds": {"whisper": {"output_ext": ".json3"}, "bare": {"output_ext": "json3"}}}
+    s = worker.leftover_suffixes(conf)
+    assert ".log" not in s and "json3" not in s and ".json3.tmp" in s and ".out" in s
+    for name in ("abc.input", "abc.json3", "abc.opus", "abc.json3.tmp", "a_b-C.mp3"):
+        assert worker.is_leftover(name, s), name
+    for name in ("worker.lock", "worker.log", "heat-pause", "abc.log", "abcjson3", "a.b.json3", ".json3", "a b.mp3",
+                 "x" * 65 + ".mp3", "abc.txt", "abc.json3.part"):
+        assert not worker.is_leftover(name, s), name
