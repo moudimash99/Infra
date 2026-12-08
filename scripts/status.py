@@ -306,7 +306,7 @@ def code_check(svc, s, keys):
 
 
 LIFECYCLES = {"production", "experimental", "deprecated"}
-OWNERS = {"free-motion", "games-web", "cats-mail", "platform", "secretary"}  # the agents; services.yaml header
+OWNERS = {"free-motion", "games-web", "cats-mail", "platform", "secretary", "tech-lead"}  # the agents; services.yaml header
 
 
 def catalog_problems(services):

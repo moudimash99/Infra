@@ -10,7 +10,8 @@
 #   system      the product it belongs to (website, board-games, cats, free-motion, gmail, job-scrapers, lab,
 #               monitoring, platform); menus and lists group by it
 #   owner       the agent that looks after it (since 2026-12-08, user's split): free-motion (with job-scrapers),
-#               games-web (board games + website), cats-mail, platform (monitoring, cluster, lab), secretary
+#               games-web (board games + website), cats-mail, platform (monitoring, cluster, lab), secretary,
+#               tech-lead (the team's own setup). Roles: Coding/team/README.md (on the PC, not in this repo)
 #   lifecycle   production | experimental | deprecated
 #   depends_on  entries it needs in order to work, beyond what everything uses (k3s-system, edge-proxy)
 #   runs, manifest
@@ -1486,10 +1487,11 @@
   lifecycle: experimental
   depends_on: [gmail-daily-review]
   runs: >-
-    Claude desktop app session "Mail chat (ongoing)" (local_3cf1fd37-ca60-47f6-afae-257946a948f0, started
-    2026-12-06, Remote Control on) with its own daily in-session timer (CronCreate "25 17 * * *", fires about 17:55);
-    backup: desktop scheduled task mail-chat (C:\Users\Moudimash99\.claude\scheduled-tasks\mail-chat\SKILL.md, 18:10,
-    18:19 when set) opens a chat at the PC only if the ongoing chat did not open today's review. Default model.
+    Claude desktop app session "Secretary" (local_3790bb55-2da9-42ec-8acc-a217c77e70a6, started 2026-12-08 in the Team
+    section, replacing "Mail chat (ongoing)", which closed when the PC restarted on 2026-12-06) with its own daily
+    in-session timer (CronCreate "25 17 * * *", fires about 17:55); backup: desktop scheduled task mail-chat
+    (C:\Users\Moudimash99\.claude\scheduled-tasks\mail-chat\SKILL.md, 18:10, 18:19 when set) opens a chat at the PC
+    only if the secretary did not open today's review. Role and rules: Coding/.claude/agents/secretary.md.
   manifest: null
   image: null
   schedule: "daily about 17:55 (in-session timer); backup check 18:19"
@@ -1591,6 +1593,40 @@
     icon: mdi-briefcase-search-outline
     description: Four times a day on the PC
 
+
+- name: agent-team
+  what: >-
+    Mohammad's Claude agent team: four developers (one per owner above), tech lead, manager, secretary, docs. Standing
+    desk sessions in the desktop app's Team section; scheduled runs for the stand-up and the weekly reviews; a
+    PreToolUse hook that keeps each role to what it owns here.
+  kind: pc-task
+  system: lab
+  owner: tech-lead
+  lifecycle: experimental
+  depends_on: []
+  runs: >-
+    PC, Claude desktop app: desk sessions "Secretary" and "Team · <role>" (Team section); desktop scheduled tasks
+    team-standup (daily 08:41), team-docs-weekly (Sunday 10:37), team-techlead-weekly (Sunday 11:43); hook
+    Coding/team/guard.py registered in ~/.claude/settings.json (PreToolUse).
+  manifest: null
+  image: null
+  schedule: "stand-up daily 08:41; docs and tech lead Sundays 10:37 and 11:43 (the app adds up to ~15 min)"
+  url: null
+  data:
+    - "Coding/team/: README (rules), direction.md, notes/<role>.md, standup/<date>.md, todo.md, guard.log (not in git: private)"
+    - "Coding/.claude/agents/<role>.md: the role files"
+  code:
+    repo: C:\Users\Moudimash99\Documents\Coding\team
+    deployed: "in place, no git (holds his job search and mail notes)"
+  deploy: "Edit the files in place; scheduled tasks in the app's task editor. The tech lead proposes changes, Mohammad approves."
+  check: "the manager's notes rewritten daily by the stand-up; guard.log grows when agents work"
+  probes:
+    - {file_age: 'C:\Users\Moudimash99\Documents\Coding\team\notes\manager.md', max_age_min: 1560}
+  drift: []
+  notes:
+    - "Made 2026-12-08 at the user's request (owners per service, then \"do everything left\"). The guard reads the role from \"[team-role: <role>]\" in a session's first message; sessions without it (his own) are never limited."
+  menu:
+    hide: true
 # ---------------------------------------------------------------------------------------------------------------
 # Not listed as services (seen during the survey)
 #   PC tasks from vendors/system: Activation-Renewal, AntigravityCliDaemon (agy remote-control at boot, last result 3),
