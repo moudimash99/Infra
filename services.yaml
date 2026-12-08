@@ -458,7 +458,7 @@
     demand) and apps/Deployment fm-webllm-waker on acer-laptop. PC Task Scheduler copies disabled.
   manifest:
     - Infra/k8s/apps/fm-controller/fm-controller.yaml (+ move/ scripts)
-    - Infra/k8s/apps/fm-browser/fm-browser.yaml (headless Service, fm-browser-acer, fm-browser-server, NetworkPolicy: controller only)
+    - Infra/k8s/apps/fm-browser/fm-browser.yaml (headless Service, fm-browser-acer, fm-browser-server, NetworkPolicy for the controller only)
     - Infra/k8s/apps/fm-webllm/fm-webllm.yaml (Service fm-webllm :8933 -> the waker; Service fm-webllm-backend -> the helper; the waker's ConfigMap, ServiceAccount/Role (scale fm-webllm only); NetworkPolicies, controller and bg-taste-match)
   image: "fm, built on the server from Infra/images/fm, ~9 GB (pull Never), on both nodes; the controller, the browsers, fm-webllm and llm-gateway all on one tag since 2026-11-26 (2026-11-26a, Infra 6de552c)"
   schedule: "fm-orchestrator `scheduled.mjs daemon` inside the controller (Task Scheduler's stand-in); rounds, burn, replies, scan, weekly, loops"
