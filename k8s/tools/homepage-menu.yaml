@@ -720,6 +720,9 @@ data:
        "service": "boardgamefinder",
        "max_age_h": 26
       },
+      "apps/CronJob/boardgamefinder-monthly-review": {
+       "service": "boardgamefinder"
+      },
       "apps/CronJob/bg-taste-match-fetch": {
        "service": "bg-taste-match",
        "max_age_h": 5
@@ -868,6 +871,7 @@ data:
       "bg-taste-match-speakers": "Tells the reviewers' voices apart on the GPU, hourly, when memory is free",
       "boardgamefinder": "Nightly board game deals",
       "boardgamefinder-fetch": "Loads Okkazeo pages through the day",
+      "boardgamefinder-monthly-review": "Monthly check of new French titles and Okkazeo pages (suspended)",
       "boardxplorer": "Board game explorer site",
       "cat-feeding": "Every night at 22:02: every visit to the bowls from 22:00 the day before to 22:00 on video, emailed to the owner sped up to fit, and at…",
       "cat-flash": "The cat's flash-of-the-day video, 00:20 and 19:20",

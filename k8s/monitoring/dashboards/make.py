@@ -623,6 +623,7 @@ APP_NOTES = {
     "cat-monitor": "Nightly GPU cat detection",
     "boardgamefinder": "Nightly board game deals",
     "boardgamefinder-fetch": "Loads Okkazeo pages through the day",
+    "boardgamefinder-monthly-review": "Monthly check of new French titles and Okkazeo pages (suspended)",
     "cat-weight": "Cat weight site",
     "unmatched": "Unmatched matcher site",
     "boardxplorer": "Board game explorer site",
