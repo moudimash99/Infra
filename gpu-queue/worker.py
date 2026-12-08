@@ -9,9 +9,19 @@ the command at once (the whole process tree) when:
   - a process in busy_processes runs (a game)      - the user is back (idle_minutes set and input in the last 2 min)
   - the GPU is at max_gpu_c or hotter, or its temperature can't be read while max_gpu_c is set
   - the command's processes use more than memory_cap_mib together (working set)
-A stopped item is released (back to the queue, not counted as a try). A command that fails, or writes no output, is
-reported failed (back to the queue; failed for good after 3 tries, see workqueue.py). If this machine goes to sleep
-the lease runs out and the hub puts the item back by itself.
+A stopped item is released (back to the queue, not counted as a try). When the command ends by itself, its exit code
+says what happens to the item (EXIT_CODES below, the convention of bg-taste-match's transcribe_one.py; a kind may
+change any code with "exit_codes"):
+  0           done: the output is uploaded (no output file counts a try)
+  1           failed: counts a try (back to the queue; failed for good after 3 tries, see workqueue.py)
+  2, 66       failed for good at once, no retry (wrong arguments; the input is missing or empty)
+  75, 76      a heat stop (too hot; temperatures unreadable): back to the queue untried, and this machine pauses for
+              heat_pause_minutes (a marker file in work_dir, which --dry-run shows)
+  130         interrupted from outside (Ctrl+C, a shutdown): back to the queue untried, and the run ends
+  any other   counts a try, as 1
+Ctrl+C on the worker itself also puts the item back untried. A run starts by deleting any *.tmp left in work_dir by
+a run that was cut off (the command writes <output>.tmp and renames it). If this machine goes to sleep the lease
+runs out and the hub puts the item back by itself.
 
   python worker.py [--config ~/.gpu-worker.json] [--once] [--dry-run]
     --dry-run  prints whether it may work now, and why not, then exits (claims nothing)
@@ -20,7 +30,10 @@ Config (JSON), with what each key does when left out:
   hub             "http://<hub>:<port>" (required); token in token_file (default ~/.gpu-worker-token)
   worker          name shown in the hub's leases (default: the computer's name)
   kinds           {"whisper": {"command": [...], "cwd": "...", "env": {...}, "output_ext": ".json3"}} (required);
-                  in command, {input} is the downloaded file and {output} the file the command must write
+                  in command, {input} is the downloaded file and {output} the file the command must write;
+                  "exit_codes": {"<code>": "done" | "retry" | "give-up" | "release" | "pause"} changes what an exit
+                  code means for this kind (default: EXIT_CODES; a code in neither is "retry")
+  heat_pause_minutes  after a heat stop (action "pause"), take no work for this long (default 30)
   hours           "01:00-07:30" local time, may cross midnight (default: any time)
   idle_minutes    start only after this long without keyboard or mouse, stop when the user is back (default: off)
   busy_processes  process names (case blind, e.g. "eldenring.exe") that stop the work (default: none)
@@ -46,11 +59,47 @@ IS_WINDOWS = os.name == "nt"
 HOME = os.path.expanduser("~")
 DEFAULTS = {"worker": socket.gethostname(), "hours": None, "idle_minutes": None, "busy_processes": [],
             "max_gpu_c": None, "max_gpu_mem_used_mib": None, "memory_cap_mib": 2560, "max_minutes": 480,
-            "newest_first": True, "check_s": 15, "heartbeat_s": 120,
+            "newest_first": True, "check_s": 15, "heartbeat_s": 120, "heat_pause_minutes": 30,
             "pause_file": os.path.join(HOME, ".gpu-worker-pause"), "work_dir": os.path.join(HOME, ".gpu-worker"),
             "token_file": os.path.join(HOME, ".gpu-worker-token")}
 BACK_S = 120          # input within this many seconds = the user is back
 LOG_FILE = None       # main() sets it to <work_dir>/worker.log: a scheduled task's printed output goes nowhere
+HEAT_FILE = "heat-pause"   # in work_dir: the time (epoch seconds) until which a heat stop keeps this machine off
+
+# What a command's exit code does to its item, by default (see the docstring). The actions:
+#   done     upload the output            retry    failed, counts a try      give-up  failed for good, no retry
+#   release  back untried, the run ends   pause    as release, and no work for heat_pause_minutes
+EXIT_ACTIONS = ("done", "retry", "give-up", "release", "pause")
+EXIT_CODES = {"0": "done", "1": "retry", "2": "give-up", "66": "give-up", "75": "pause", "76": "pause",
+              "130": "release",
+              "-2": "release", "-15": "release",          # Linux: ended by SIGINT / SIGTERM from outside
+              "3221225786": "release"}                    # Windows: 0xC000013A, ended by Ctrl+C or a closed console
+
+
+def exit_action(kind, code):
+    """What this exit code means for a kind ({"exit_codes": {...}} overrides EXIT_CODES); "retry" when unknown."""
+    own = {str(k): v for k, v in (kind.get("exit_codes") or {}).items()}
+    return {**EXIT_CODES, **own}.get(str(code), "retry")
+
+
+def heat_pause_until(work_dir):
+    """The time (epoch seconds) a heat stop keeps this machine off until; None when there is no marker."""
+    try:
+        with open(os.path.join(work_dir, HEAT_FILE), encoding="utf-8") as f:
+            return float(f.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def clear_leftovers(work_dir):
+    """Deletes the *.tmp files a cut-off run left in work_dir (call it only while holding the run's lock)."""
+    for name in sorted(os.listdir(work_dir)):
+        if name.endswith(".tmp"):
+            try:
+                os.remove(os.path.join(work_dir, name))
+                log(f"deleted {name}, left by a run that was cut off")
+            except OSError as e:
+                log(f"could not delete {name}: {e}")
 
 
 def log(msg):
@@ -212,13 +261,16 @@ def _win_working_set(pid):
 class Gates:
     """Why this machine may not work now (a short reason), or None. The probes are passed in so tests can fake them."""
 
-    def __init__(self, conf, now=dt.datetime.now, procs=processes, idle=idle_seconds, gpu_info=gpu):
-        self.c, self.now, self.procs, self.idle, self.gpu = conf, now, procs, idle, gpu_info
+    def __init__(self, conf, now=dt.datetime.now, procs=processes, idle=idle_seconds, gpu_info=gpu, wall=time.time):
+        self.c, self.now, self.procs, self.idle, self.gpu, self.wall = conf, now, procs, idle, gpu_info, wall
 
     def why_not(self, starting):
         c = self.c
         if os.path.exists(c["pause_file"]):
             return "pause file"
+        until = heat_pause_until(c["work_dir"])
+        if until is not None and until > self.wall():
+            return f"cooling down after a heat stop, until {dt.datetime.fromtimestamp(until):%H:%M}"
         if not in_hours(c["hours"], self.now()):
             return f"outside hours {c['hours']}"
         busy = {n.lower() for n in c["busy_processes"]}
@@ -283,14 +335,15 @@ class Client:
 # ---- one item ---------------------------------------------------------------------------------------------------
 
 def run_item(client, item, conf, gates, clock=time.monotonic):
-    """Runs one claimed item to the end; returns "done", "failed", "stopped: <reason>" or "lost"."""
+    """Runs one claimed item to the end; returns "done", "failed", "failed for good", "stopped: <reason>" or
+    "lost"."""
     kind = conf["kinds"][item["kind"]]
     lease, iid, key = item["lease"], item["id"], item["key"]
     os.makedirs(conf["work_dir"], exist_ok=True)
     inp = os.path.join(conf["work_dir"], f"{key}.input")
     out = os.path.join(conf["work_dir"], key + kind.get("output_ext", ".out"))
     logf = os.path.join(conf["work_dir"], f"{key}.log")
-    for p in (inp, out):
+    for p in (inp, out, out + ".tmp"):
         if os.path.exists(p):
             os.remove(p)
     try:
@@ -326,12 +379,26 @@ def run_item(client, item, conf, gates, clock=time.monotonic):
                     client.call("POST", f"/items/{iid}/heartbeat", {}, lease=lease)
                     last_beat = clock()
         code = proc.returncode
-        if code != 0 or not os.path.exists(out):
+        action = exit_action(kind, code)
+        if action == "done" and not os.path.exists(out):
+            action = "retry"
+        if action in ("release", "pause"):
+            reason = f"{'heat stop' if action == 'pause' else 'interrupted'} (exit {code})"
+            if action == "pause":
+                until = time.time() + conf["heat_pause_minutes"] * 60
+                with open(os.path.join(conf["work_dir"], HEAT_FILE), "w", encoding="utf-8") as f:
+                    f.write(f"{until:.0f}\n")
+                reason += f", no work until {dt.datetime.fromtimestamp(until):%H:%M}"
+            log(f"{key}: stopped, {reason}")
+            client.call("POST", f"/items/{iid}/release", {"reason": reason}, lease=lease)
+            return f"stopped: {reason}"
+        if action != "done":
             tail = open(logf, "rb").read()[-400:].decode("utf-8", "replace")
             error = f"exit {code}" + ("" if os.path.exists(out) else ", no output") + f": {tail}"
-            log(f"{key}: failed, {error[:200]}")
-            client.call("POST", f"/items/{iid}/fail", {"error": error}, lease=lease)
-            return "failed"
+            final = action == "give-up"
+            log(f"{key}: failed{' for good' if final else ''}, {error[:200]}")
+            client.call("POST", f"/items/{iid}/fail", {"error": error, "final": final}, lease=lease)
+            return "failed for good" if final else "failed"
         with open(out, "rb") as f:
             res = client.call("PUT", f"/items/{iid}/result", f.read(), lease=lease, raw=True)
         log(f"{key}: done (peak {peak:.0f} MiB{', the hub already had a result' if res.get('kept_existing') else ''})")
@@ -341,10 +408,19 @@ def run_item(client, item, conf, gates, clock=time.monotonic):
             log(f"{key}: lease lost (the item went back to the queue)")
             return "lost"
         raise
+    except KeyboardInterrupt:                           # Ctrl+C on the worker: the item goes back untried
+        if "proc" in locals():
+            kill_tree(proc)
+        try:
+            client.call("POST", f"/items/{iid}/release", {"reason": "the worker was interrupted"}, lease=lease)
+        except (HubError, OSError):
+            pass                                        # the lease runs out by itself
+        log(f"{key}: the worker was interrupted, the item went back")
+        raise
     finally:
         if "proc" in locals():
             kill_tree(proc)
-        for p in (inp, out):
+        for p in (inp, out, out + ".tmp"):              # .tmp: the command's half-written output, if it was cut off
             if os.path.exists(p):
                 os.remove(p)
 
@@ -357,6 +433,10 @@ def load_conf(path):
         conf[k] = os.path.expanduser(conf[k])
     if not conf.get("hub") or not conf.get("kinds"):
         sys.exit(f"{path}: hub and kinds are required")
+    for name, kind in conf["kinds"].items():
+        bad = {c: a for c, a in (kind.get("exit_codes") or {}).items() if a not in EXIT_ACTIONS}
+        if bad:
+            sys.exit(f"{path}: kind {name}: exit_codes {bad}: each must be one of {', '.join(EXIT_ACTIONS)}")
     return conf
 
 
@@ -386,6 +466,7 @@ def run(conf, client, gates, once=False, clock=time.monotonic):
         return {}
     counts, end = {}, clock() + conf["max_minutes"] * 60
     try:
+        clear_leftovers(conf["work_dir"])
         while clock() < end:
             reason = gates.why_not(starting=True)
             if reason:

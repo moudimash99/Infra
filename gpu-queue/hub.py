@@ -20,8 +20,10 @@ kinds.json, one entry per kind of work:
 HTTP (all but /healthz and /metrics need "Authorization: Bearer <GPUQ_TOKEN>"; item calls need "X-Lease"):
   POST /claim {"worker", "kinds"?, "newest_first"?}  -> 200 the item, 204 nothing waits
   GET  /items/<id>/input          the input file          PUT  /items/<id>/result   the result (body) -> done
-  POST /items/<id>/heartbeat      renew the lease         POST /items/<id>/fail     {"error"}
+  POST /items/<id>/heartbeat      renew the lease         POST /items/<id>/fail     {"error", "final"?}
   POST /items/<id>/release        {"reason"} back to waiting, not counted
+  fail counts a try (failed for good after 3); with "final": true it is failed for good at once (trying again can't
+  help: the command said its input is missing or its arguments are wrong).
   POST /items {"kind", "keys": [...]}  add               GET  /status, /metrics, /healthz
 """
 import argparse
@@ -226,9 +228,10 @@ def handler_for(hub, token):
                     with hub.lock:
                         return self._send(200, {"lease_until": hub.q.heartbeat(item["id"], item["lease"])})
                 if method == "POST" and call == "fail":
+                    req = self._json()
                     with hub.lock:
-                        return self._send(200, {"state": hub.q.fail(item["id"], item["lease"],
-                                                                     self._json().get("error", "?"))})
+                        return self._send(200, {"state": hub.q.fail(item["id"], item["lease"], req.get("error", "?"),
+                                                                     final=req.get("final") is True)})
                 if method == "POST" and call == "release":
                     with hub.lock:
                         hub.q.release(item["id"], item["lease"], self._json().get("reason", "stopped"))

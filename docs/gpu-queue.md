@@ -1,6 +1,8 @@
 # GPU work on the PC from a queue (Infra#14): what is built, what waits for a decision
 
 Status 2026-11-27: **code and tests only. Nothing runs, nothing is deployed, nothing is in `k8s/` or `services.yaml`.**
+2026-12-08: the worker reads the command's exit code (below), for bg-taste-match's `transcribe_one.py`. Still not
+deployed.
 
 ## What is built
 
@@ -36,14 +38,16 @@ Status 2026-11-27: **code and tests only. Nothing runs, nothing is deployed, not
     - the GPU too hot, or its temperature unreadable;
     - the command using more than the memory cap (2,560 MiB by default, counted over all its processes).
   - It renews the lease every 2 minutes.
+  - When the command ends by itself, its exit code decides what happens to the item (see "Exit codes" below).
   - When a run ends, it deletes the downloaded input and its output.
+  - A run starts by deleting any `*.tmp` left in its folder by a run that was cut off.
   - `worker.py --dry-run` says whether it may work now, and why not.
 - The examples: `kinds.example.json` (where the hub finds inputs and writes results) and `gpu-worker.example.json`
   (the PC's settings; the Whisper command in it is a placeholder, see below).
 - The proposed manifest is `docs/gpu-queue.proposed.yaml`: the hub on the Acer, a NodePort for the home network, and
   a fill CronJob.
 
-Tests: `python -m pytest -q gpu-queue/tests` (35 tests, about 12 s).
+Tests: `python -m pytest -q gpu-queue/tests` (50 tests, about 16 s).
 - The worker tests run a real hub on a local port, with a small Python script standing in for Whisper.
 - They cover:
   - an item done end to end;
@@ -54,14 +58,49 @@ Tests: `python -m pytest -q gpu-queue/tests` (35 tests, about 12 s).
   - one run at a time;
   - the time windows;
   - each stop rule;
-  - the real Windows process and memory readings.
+  - the real Windows process and memory readings;
+  - each exit code, against a fake queue (`test_exit_codes.py`, no HTTP): what the item gets, whether the run goes
+    on, the heat pause, a kind's own mapping, leftover `.tmp` files, and Ctrl+C on the worker.
+
+## Exit codes (2026-12-08)
+
+The command's exit code says what happens to its item. The defaults follow bg-taste-match's `transcribe_one.py`
+(branch `claude/btm-9-transcribe-one`, not merged on 2026-12-08). Each kind can change any code in
+`~/.gpu-worker.json` with `"exit_codes": {"<code>": "<action>"}`; a code that is named nowhere counts a try.
+
+| Exit | transcribe_one.py says | Action | What the item gets | The run |
+|---|---|---|---|---|
+| 0 | done (or already there) | `done` | the output is uploaded; no output file counts a try | goes on |
+| 1 | failed (model, ffmpeg, Whisper, the write) | `retry` | back in the queue, counts a try; failed for good after 3 | goes on |
+| 2 | wrong arguments | `give-up` | failed for good at once (`"final": true` to the hub) | goes on |
+| 66 | input missing, empty or still downloading | `give-up` | failed for good at once | goes on |
+| 75 | too hot (heat guard) | `pause` | back in the queue, no try counted | ends; no work for `heat_pause_minutes` |
+| 76 | the heat guard can't read the temperatures | `pause` | as 75 | as 75 |
+| 130 | interrupted (Ctrl+C, SIGTERM) | `release` | back in the queue, no try counted | ends |
+
+- The worker's own stops (the pause file, the hours, a game, the user back, the GPU too hot by `max_gpu_c`) never
+  reach the exit code: the worker kills the command and releases the item first, as before. The memory cap still
+  counts a try.
+- Also `release` by default: -2 and -15 (Linux, ended by SIGINT / SIGTERM from outside) and 3221225786 (Windows,
+  0xC000013A: Ctrl+C or a closed console). Ctrl+C on the worker itself also releases the item before it exits.
+- **The heat pause** is a file, `heat-pause` in `work_dir`, holding the time it ends. While it holds, the worker takes
+  no work and `--dry-run` says "cooling down after a heat stop, until HH:MM". `heat_pause_minutes` is 30 by default,
+  a placeholder like `max_gpu_c`. Without it, a machine with no `max_gpu_c` would claim, heat-stop and release the
+  same item every half hour without ever counting a try.
+- On the PC, `transcribe_one.py` says to leave its heat guard (`HEAT_GUARD`) off: it reads the CPU through Linux's
+  sensors. So 75 and 76 matter for a Linux worker; on the PC the heat stop is the worker's own `max_gpu_c`.
+- **Leftover files:** `transcribe_one.py` writes `<output>.tmp` and renames it. A run that is killed (the worker's
+  stop rules, a crash, a power cut) can leave `<key>.json3.tmp` in `work_dir`. The item's own cleanup deletes it, and
+  each run, once it holds the lock, deletes every `*.tmp` there.
+- The hub's `POST /items/<id>/fail` takes `"final": true` for `give-up`. A hub from before this change ignores it
+  and counts a try instead; nothing is deployed, so there is no old hub.
 
 ## What is still missing, outside this repo or needing a deploy
 
-1. **bg-taste-match needs a "transcribe this one file" entry point** (`<audio> <out.json3>`), using
-   `whisper_captions.py`'s model and piece settings. That is a change in bg-taste-match, not in this repo, and I
-   couldn't read that repo from here. The worker runs whatever `command` says, with `{input}` and `{output}` filled
-   in. The PC already has a working Whisper setup: it transcribed 231 videos on 2026-11-18.
+1. **bg-taste-match's "transcribe this one file" entry point** is `transcribe_one.py <audio> <out.json3>` (bg-taste-match#9,
+   branch `claude/btm-9-transcribe-one`, not merged on 2026-12-08). It uses `whisper_captions.py`'s model and piece
+   settings and the exit codes above. The example config points at it. The PC already has a working Whisper setup:
+   it transcribed 231 videos on 2026-11-18.
 2. **"Results arrive in bg-taste-match's DB":** today's captions are files (`captions/<id>.json3`). The lab counts
    a video as transcribed from those files. I couldn't check here whether `whisper_captions.py` also writes a DB
    row. If it does, the new entry point or the hub has to write that row too.

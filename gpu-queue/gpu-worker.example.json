@@ -3,12 +3,14 @@
   "worker": "pc",
   "kinds": {
     "whisper": {
-      "command": ["C:\\path\\to\\bg-taste-match\\.venv\\Scripts\\python.exe", "TRANSCRIBE_ONE_FILE.py", "{input}", "{output}"],
+      "command": ["C:\\path\\to\\bg-taste-match\\.venv\\Scripts\\python.exe", "transcribe_one.py", "{input}", "{output}"],
       "cwd": "C:\\path\\to\\bg-taste-match",
       "env": {"WHISPER_PIECE_MINUTES": "5"},
-      "output_ext": ".json3"
+      "output_ext": ".json3",
+      "exit_codes": {"0": "done", "1": "retry", "2": "give-up", "66": "give-up", "75": "pause", "76": "pause", "130": "release"}
     }
   },
+  "heat_pause_minutes": 30,
   "hours": "01:00-07:30",
   "idle_minutes": 20,
   "busy_processes": [],
