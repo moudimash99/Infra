@@ -28,7 +28,7 @@ spec:
       # The CronJob unmatched-restart (below) restarts the site on Mondays at 08:00 UTC to pick them up.
       initContainers:
         - name: stats
-          image: docker.io/library/unmatched:2026-12-04-1537
+          image: docker.io/library/unmatched:2026-12-08-1943
           imagePullPolicy: Never
           command:
             - python
@@ -52,7 +52,7 @@ spec:
             limits: { memory: 128Mi }
       containers:
         - name: unmatched
-          image: docker.io/library/unmatched:2026-12-04-1537
+          image: docker.io/library/unmatched:2026-12-08-1943
           imagePullPolicy: Never
           envFrom:
             - secretRef: { name: unmatched-env }
