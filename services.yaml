@@ -612,6 +612,7 @@
     - {k8s: apps/CronJob/bg-taste-match-speakers, max_age_h: 26}
     - {k8s: apps/Deployment/bg-taste-match-shell}
   drift:
+    - "PAUSED since 2026-12-08 17:10 Paris (user: \"kill taste match for now and we see we move it where to\"): all four CronJobs suspend: true and the shell at 0 replicas, because the Acer was short of memory (0.9 GB free, 2.8 GB in swap, programs waiting on the disk 95% of the time). Its probes report stale until it runs again somewhere; where it goes next is the user's call."
     - "README says every 30/60/60 min; the manifest says fetch every 2 h, gpu hourly, llm hourly at night only."
   notes:
     - "bg-taste-match-speakers since 2026-12-04 (user: \"yes if there is place\"): speaker separation (deploy/run_speakers.sh -> diarize.py) as its own killable job, because a run reached 2.5 GiB and the gpu job is capped at 2Gi (SPEAKERS=0 there). Books 64Mi / 50m, limit 3Gi, rank batch-low (pushed out first), starts only with MIN_FREE_MIB 3000 free (the Acer had that 41% of 11-27..12-04, 57% at 00-06 UTC). GPU taken per video through the shared GPU_LOCK, so it takes turns with Whisper (GTX 1050, 4 GB; Whisper holds ~1 GB). DIAR_MAX_TRIES=3 (diar/<id>.tries), captioned videos first. Same heat guard levels as gpu. Without it, no video got speakers after 11-23 and audio_prune.py could delete nothing new."

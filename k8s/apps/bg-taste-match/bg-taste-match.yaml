@@ -17,6 +17,7 @@ metadata:
   namespace: apps
   labels: { app: bg-taste-match }
 spec:
+  suspend: true   # paused 2026-12-08 (user: "kill taste match for now"), the Acer was short of memory
   schedule: "5 */2 * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 2
@@ -91,7 +92,7 @@ spec:
   # after a guard run from another machine died and Whisper ran all day up to GPU 85 C / CPU 92 C.
   # The first killable job (moudimash99/Infra#12): it books almost nothing, so it uses the Acer's spare memory and is
   # the first the kernel kills when that runs out; each stage picks up where it stopped.
-  suspend: false
+  suspend: true   # paused 2026-12-08, see fetch
   schedule: "15 * * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 2
@@ -186,7 +187,7 @@ spec:
   # time (57% at 00-06 UTC). The GPU is taken per video (GPU_LOCK, shared with Whisper): the two take turns on the
   # card (4 GB; Whisper holds about 1 GB). A video started by DIAR_MAX_TRIES runs that never finished it is skipped
   # (diar/<id>.tries; delete it to try again). Captioned videos go first.
-  suspend: false
+  suspend: true   # paused 2026-12-08, see fetch
   schedule: "35 * * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 2
@@ -258,7 +259,7 @@ spec:
   # run_llm.sh starts no channel from RATE_UNTIL to 20:00, so a long run ends near 09:00 too.
   schedule: "45 0-8,20-23 * * *"
   timeZone: Europe/Paris
-  suspend: false
+  suspend: true   # paused 2026-12-08, see fetch
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 2
   failedJobsHistoryLimit: 3
@@ -315,7 +316,7 @@ metadata:
   namespace: apps
   labels: { app: bg-taste-match }
 spec:
-  replicas: 1
+  replicas: 0   # paused 2026-12-08, see fetch
   strategy: { type: Recreate }
   selector:
     matchLabels: { app: bg-taste-match, stage: shell }
