@@ -44,7 +44,11 @@ for (let i = 0, n = 1; i < s.length; n++) {
   out[`CAMOU_CONFIG_${n}`] = s.slice(i, j);
   i = j;
 }
-for (const k of ['HOME', 'PATH', 'DISPLAY', 'TZ', 'LANG']) if (process.env[k]) out[k] = process.env[k];
+// The Windows ones only on Windows (the PC's browsers, Infra pc/fm-browser, 2026-12-07): Firefox there does not start
+// without SystemRoot and its user folders. None of them is set in the Linux image.
+const KEEP = ['HOME', 'PATH', 'DISPLAY', 'TZ', 'LANG'];
+if (process.platform === 'win32') KEEP.push('SystemRoot', 'windir', 'ComSpec', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'ProgramFiles', 'ProgramData');
+for (const k of KEEP) if (process.env[k]) out[k] = process.env[k];
 lo.env = out;
 lo.executablePath = exe;
 writeFileSync(OUT, JSON.stringify(c, null, 1) + '\n');

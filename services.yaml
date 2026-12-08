@@ -453,12 +453,12 @@
   lifecycle: production
   depends_on: [freemotion-hub, nfs-exports]
   runs: >-
-    k8s apps/Deployment fm-controller on moudimash99; apps/StatefulSet fm-browser-acer (2 pods), apps/Deployment
-    fm-webllm (0 or 1 copy, started on demand) and apps/Deployment fm-webllm-waker on acer-laptop. PC Task Scheduler
-    copies disabled.
+    k8s apps/Deployment fm-controller and apps/StatefulSet fm-browser-server (1 pod, the third lane since 2026-12-08)
+    on moudimash99; apps/StatefulSet fm-browser-acer (2 pods), apps/Deployment fm-webllm (0 or 1 copy, started on
+    demand) and apps/Deployment fm-webllm-waker on acer-laptop. PC Task Scheduler copies disabled.
   manifest:
     - Infra/k8s/apps/fm-controller/fm-controller.yaml (+ move/ scripts)
-    - Infra/k8s/apps/fm-browser/fm-browser.yaml (headless Service + NetworkPolicy, controller only)
+    - Infra/k8s/apps/fm-browser/fm-browser.yaml (headless Service, fm-browser-acer, fm-browser-server, NetworkPolicy: controller only)
     - Infra/k8s/apps/fm-webllm/fm-webllm.yaml (Service fm-webllm :8933 -> the waker; Service fm-webllm-backend -> the helper; the waker's ConfigMap, ServiceAccount/Role (scale fm-webllm only); NetworkPolicies, controller and bg-taste-match)
   image: "fm, built on the server from Infra/images/fm, ~9 GB (pull Never), on both nodes; the controller, the browsers, fm-webllm and llm-gateway all on one tag since 2026-11-26 (2026-11-26a, Infra 6de552c)"
   schedule: "fm-orchestrator `scheduled.mjs daemon` inside the controller (Task Scheduler's stand-in); rounds, burn, replies, scan, weekly, loops"
@@ -476,17 +476,20 @@
     (restart fm-webllm/llm-gateway after). Image: build images/fm on the server, `docker save fm:<tag> | ssh <node>
     sudo k3s ctr images import -` on each node, set the tag, apply. The registry is not used yet.
   check: >-
-    fm-controller pod Running (no probe; watch restarts/OOM, limit 4Gi); fm-browser-acer-0/-1 Ready (tcpSocket :8931);
+    fm-controller pod Running (no probe; watch restarts/OOM, limit 4Gi); fm-browser-acer-0/-1 and fm-browser-server-0
+    Ready (tcpSocket :8931);
     fm-webllm-waker Ready (GET /waker); fm-webllm at 0 copies is normal (on demand), 1 copy Ready while it is used
     and for 30 min after (`kubectl -n apps logs deploy/fm-webllm-waker` shows each start and stop); the hub shows new
     rounds.
   probes:
     - {k8s: apps/Deployment/fm-controller}
     - {k8s: apps/StatefulSet/fm-browser-acer}
+    - {k8s: apps/StatefulSet/fm-browser-server}
     - {k8s: apps/Deployment/fm-webllm-waker}
     - {k8s: apps/Deployment/fm-webllm, on_demand: true}
   drift: []
   notes:
+    - "Three lanes since 2026-12-08 ~18:55 (user: \"yes please do that\"): fm-browser-server-0 on the server joined the two Acer browsers; run.sh takes every ready pod behind Service fm-browser as a lane (burn-settings lanes 4, capped at the browsers found). Why: Claude account 1's week ended 87% used with two lanes, which apply at about 1% of the week an hour (100 jobs in 5-6 h). Server memory before: 62% booked, 3.3 GB available; this books 1152Mi (limit 2Gi). Watch the 06:00 scan: make-pool was killed (memory) at 05:48 on 12-08. Planned next: the PC as a worker that takes whole jobs from the server over an API (not a remote browser over a shared folder: Windows' NFS client failed, 12-08)."
     - "A stop drains, since the controller-drain deploy (fm-orchestrator + fm-agent + Infra branch controller-drain; review 2026-11-27, recommendation 2). On SIGTERM the daemon (fm-orchestrator freemotion-night/drain.mjs) writes tmp/fm/scheduled/drain.json and tmp/fm/night/drain-by, raises tmp/fm/night/stop and stop-night where none is, starts no job or round (startNightTask and burn.mjs refuse), keeps the end steps of a round that ends meanwhile for its next start (tmp/fm/scheduled/closing-pending), and exits once the round and any ledger or tracker write are over. At FM_DRAIN_SECONDS (1680, manifest env; terminationGracePeriodSeconds 1800 = that + 120) a job still in hand goes into tmp/fm/night/drain-cut, its driver is stopped, and it is recorded errored 'cut off by a controller restart ... check before any retry' (plus an agent-inbox line). The next start removes only the files the drain made. So fm-controller Terminating for up to 30 min is a drain: tmp/fm/scheduled/daemon-<date>.log says 'drain: waiting for ...'. The controller runs tini without -g (manifest command), so only the daemon gets the signal. Still left alone by Flux until the user decides."
     - "Fit scoring past the free Gemini quota: the main score loop's models end with gateway:claude-haiku, Haiku on the user's Claude plan (llm-gateway's claude -p lane on account 1, 10 jobs a call), since the night of 2026-11-27 (fm-orchestrator 6b23dda; user: the API-credit lane \"was just a 1 time thing\", \"add claude haiku instead\"). It is reached only after both Flash-Lite models are used up for the day, and the plan's usage limit answers like a daily quota. From 2026-11-27 01:10 to that night it was gateway:claude-haiku-api, on the API credit (fm-pool#8): scores with that model name in llm-scores.tsv are from then. The server's credit share was closed the same night (api-budget.json budget 0.99 = spent + margin)."
     - "Live check broken 2026-11-12 17:37 .. 2026-11-26 (fixed by image 2026-11-26a, Infra 6de552c): the image had only Python Playwright 1.62's Chromium (1234), the Node 1.64 live check in fm-pool make-pool.mjs needs 1248, so every posting checked by browser (HelloWork, Free-Work, engagement-jeunes, France Travail pages...) came back 'uncertain' and was skipped unless in Toulouse: 2,633 skipped on 11-26, 6 jobs left for that round. On the PC before the move the same check worked (11-10: HelloWork 117 open, Free-Work 117, engagement-jeunes 86). The check uses no AI: an ATS API where there is one, else one headless Chromium page."

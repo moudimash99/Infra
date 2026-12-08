@@ -4,9 +4,13 @@
 # gives (form inventories, screenshots) and files it uploads (CV, letter) mean the same file on both sides.
 # Each pod keeps its browser profile (site sessions) on its node: /srv/apps/freemotion-browser/<pod>, which must exist
 # owned by uid 1000 (sudo mkdir … && sudo chown -R 1000:1000 /srv/apps/freemotion-browser): one the kubelet makes is
-# root's, and Camoufox then cannot start ("Failed to launch the browser process"). Done on the Acer for -0 and -1.
+# root's, and Camoufox then cannot start ("Failed to launch the browser process"). Done on the Acer for -0 and -1, and
+# on the server for fm-browser-server-0 (2026-12-08).
 # Only the controller may connect (NetworkPolicy below). Same image as the controller (images/fm), role "browser".
-# replicas: 2 since the cut-over (2026-11-11). The PC joins later as another node with its own StatefulSet (fm-browser-pc).
+# replicas: 2 on the Acer since the cut-over (2026-11-11); a third lane on the server since 2026-12-08 (fm-browser-server
+# below; user: more lanes to use the Claude week, which ended 87% used with two). run.sh takes every ready pod behind the
+# Service as a lane (LANE_COUNT from burn-settings "lanes", 4, capped at the browsers found). The PC is planned as a
+# worker that takes whole jobs over an API (not as a k3s node, and not as a remote browser over a shared folder).
 apiVersion: v1
 kind: Service
 metadata:
@@ -75,6 +79,60 @@ spec:
       volumes:
         - name: data
           nfs: { server: 192.168.1.116, path: /srv/apps/freemotion/fm-data }
+        - name: profile
+          hostPath: { path: /srv/apps/freemotion-browser, type: Directory }
+        - name: shm
+          emptyDir: { medium: Memory, sizeLimit: 1Gi }
+---
+# The third lane (2026-12-08): one browser on the server, next to fm-controller. It reads the live folder directly
+# (hostPath, no NFS). Memory: the server had 3.3 GB available and 62% booked before it; this books 1152Mi more.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: fm-browser-server
+  namespace: apps
+  labels: { app: fm-browser }
+  # Applied by hand between rounds like fm-browser-acer (a change restarts the browser mid-job).
+  annotations: { kustomize.toolkit.fluxcd.io/reconcile: disabled }
+spec:
+  serviceName: fm-browser
+  replicas: 1
+  selector:
+    matchLabels: { app: fm-browser, node: server }
+  template:
+    metadata:
+      labels: { app: fm-browser, node: server }
+    spec:
+      nodeSelector: { kubernetes.io/hostname: moudimash99 }
+      priorityClassName: batch-high
+      automountServiceAccountToken: false
+      securityContext: { runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000 }
+      containers:
+        - name: browser
+          image: docker.io/library/fm:2026-11-26a
+          imagePullPolicy: Never
+          args: ["browser"]
+          env:
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - { name: HOME, value: /tmp }
+            - { name: FM_ALLOWED_HOSTS, value: "*" }
+          securityContext: { allowPrivilegeEscalation: false, privileged: false }
+          ports:
+            - { name: mcp, containerPort: 8931 }
+          readinessProbe:
+            tcpSocket: { port: mcp }
+            periodSeconds: 10
+          volumeMounts:
+            - { name: data, mountPath: /fm/fm-data }
+            - { name: profile, mountPath: /profile, subPathExpr: $(POD_NAME) }
+            - { name: shm, mountPath: /dev/shm }
+          resources:
+            requests: { cpu: 300m, memory: 1152Mi }
+            limits: { memory: 2Gi }
+      volumes:
+        - name: data
+          hostPath: { path: /srv/apps/freemotion/fm-data, type: Directory }
         - name: profile
           hostPath: { path: /srv/apps/freemotion-browser, type: Directory }
         - name: shm

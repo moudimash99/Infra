@@ -712,6 +712,9 @@ data:
       "apps/StatefulSet/fm-browser-acer": {
        "service": "free-motion"
       },
+      "apps/StatefulSet/fm-browser-server": {
+       "service": "free-motion"
+      },
       "apps/Deployment/fm-webllm-waker": {
        "service": "free-motion"
       },
@@ -889,6 +892,7 @@ data:
       "fm-browser-acer": "Free Motion job-application automation (controller daemon, one browser per lane, the ChatGPT/Gemini website writer)",
       "fm-browser-acer-0": "Free Motion browser, lane 1",
       "fm-browser-acer-1": "Free Motion browser, lane 2",
+      "fm-browser-server": "Free Motion job-application automation (controller daemon, one browser per lane, the ChatGPT/Gemini website writer)",
       "fm-controller": "Free Motion's brain: daemon, scan, score loops, hub agent",
       "fm-metrics": "Free Motion's numbers for Prometheus (applications by outcome, the live check, each pool build, daemon jobs, the dashboard agent, Gmail…",
       "fm-webllm": "Free Motion's ChatGPT/Gemini website writer, started on demand",
