@@ -22,7 +22,7 @@ spec:
       priorityClassName: homelab-critical
       containers:
         - name: website
-          image: docker.io/library/personal-website:913fbdb
+          image: docker.io/library/personal-website:eb3eec2
           imagePullPolicy: Never
           env:
             - { name: NODE_ENV, value: production }
