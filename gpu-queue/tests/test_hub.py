@@ -93,3 +93,17 @@ def test_fill_adds_inputs_without_results(env):
     assert env["hub"].fill("whisper") == 1
     assert env["hub"].fill("whisper") == 0
     assert env["hub"].q.claim("pc")["key"] == "todo"
+
+def test_fail_counts_a_try_and_final_fails_for_good_at_once(env):
+    (env["audio"] / "a.m4a").write_bytes(b"AUDIO")
+    env["hub"].q.add("whisper", "a")
+    c = env["client"]
+    item = c.claim("pc", None, False)
+    assert c.call("POST", f"/items/{item['id']}/fail", {"error": "exit 1"}, lease=item["lease"]) == {"state": "waiting"}
+    item = c.claim("pc", None, False)
+    assert item["attempt"] == 2                                  # 3 tries allowed: it would come back once more
+    assert c.call("POST", f"/items/{item['id']}/fail", {"error": "exit 66", "final": True},
+                  lease=item["lease"]) == {"state": "failed"}
+    row = env["hub"].q.get(item["id"])
+    assert row["state"] == "failed" and row["attempts"] == 2 and row["error"] == "exit 66"
+    assert c.claim("pc", None, False) is None

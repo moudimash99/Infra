@@ -124,7 +124,7 @@ def test_hours(spec, time_, ok):
 
 
 def gates(tmp_path, procs=(), idle=10_000, gpu=None, now=at(3), **conf):
-    c = {**worker.DEFAULTS, "pause_file": str(tmp_path / "pause"), **conf}
+    c = {**worker.DEFAULTS, "pause_file": str(tmp_path / "pause"), "work_dir": str(tmp_path / "work"), **conf}
     return Gates(c, now=lambda: now, procs=lambda: list(procs), idle=lambda: idle, gpu_info=lambda: gpu)
 
 
