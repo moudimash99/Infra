@@ -611,149 +611,169 @@
             "text": "Loads Okkazeo pages through the day",
             "index": 17
            },
+           "boardgamefinder-monthly-review": {
+            "text": "Monthly check of new French titles and Okkazeo pages (suspended)",
+            "index": 18
+           },
            "bg-taste-match-fetch": {
             "text": "Downloads the reviewers' videos' audio, every 2 hours",
-            "index": 18
+            "index": 19
            },
            "bg-taste-match-llm": {
             "text": "Rates the reviewers with AI, hourly at night",
-            "index": 19
+            "index": 20
            },
            "bg-taste-match-gpu": {
             "text": "Whisper captions on the GPU, hourly, with a heat guard",
-            "index": 20
+            "index": 21
+           },
+           "bg-taste-match-speakers": {
+            "text": "Board game YouTube reviewers matched to a BGG profile (downloads, Whisper captions, speaker separation, LLM rating)",
+            "index": 22
            },
            "bg-taste-match-shell": {
             "text": "Idle helper for running bg-taste-match stages by hand",
-            "index": 21
+            "index": 23
            },
            "cat-flash": {
             "text": "The cat's flash-of-the-day video, 00:20 and 19:20",
-            "index": 22
+            "index": 24
            },
-           "portainer": {
-            "text": "Web page for Docker and Kubernetes",
-            "index": 23
+           "cat-mail": {
+            "text": "Every morning: how long Simba and Nala ate yesterday (a rough estimate from the camera), then an email to the owner with that and the flash of the day attached",
+            "index": 25
+           },
+           "cat-feeding": {
+            "text": "Every night at 22:02: every visit to the bowls from 22:00 the day before to 22:00 on video, emailed to the owner sped up to fit, and at real speed on the cat cam site",
+            "index": 26
            },
            "beszel": {
             "text": "Simple per-machine monitor (beszel.machaka.net)",
-            "index": 24
+            "index": 27
            },
            "beszel-agent": {
             "text": "Beszel's collector on the server",
-            "index": 25
+            "index": 28
            },
            "beszel-agent-worker": {
             "text": "Beszel's collector on the Acer",
-            "index": 26
+            "index": 29
            },
            "uptime-kuma": {
             "text": "Up/down checks of the sites",
-            "index": 27
+            "index": 30
            },
            "homepage": {
             "text": "The lab.machaka.net menu",
-            "index": 28
+            "index": 31
            },
            "prometheus": {
             "text": "Collects every metric every 30 s, keeps 15 days",
-            "index": 29
+            "index": 32
            },
            "kube-state-metrics": {
             "text": "Numbers about pods, jobs and restarts for Prometheus",
-            "index": 30
+            "index": 33
            },
            "grafana": {
             "text": "These dashboards",
-            "index": 31
+            "index": 34
            },
            "alertmanager": {
             "text": "Emails Prometheus's alerts",
-            "index": 32
+            "index": 35
            },
            "node-exporter": {
             "text": "Machine CPU, memory, disks and temperatures",
-            "index": 33
+            "index": 36
            },
            "process-exporter": {
             "text": "Memory per program outside containers",
-            "index": 34
+            "index": 37
            },
            "nvidia-gpu-exporter": {
             "text": "The GTX 1050's load, memory and heat",
-            "index": 35
+            "index": 38
            },
            "gpu-procs": {
             "text": "Which program is on the GPU",
-            "index": 36
+            "index": 39
+           },
+           "fm-metrics": {
+            "text": "Free Motion's numbers for Prometheus (applications by outcome, the live check, each pool build, daemon jobs, the dashboard agent, Gmail OVERQUOTA, writers and drivers that can work, applying paused for want of a writer, sign-outs, round progress emails lost, open agent-inbox items and the oldest's age, end-of-round steps that failed (off until their folder is mounted)), read from its files; the alerts and the Grafana page Free Motion use them",
+            "index": 40
            },
            "coredns": {
             "text": "k3s: name lookups inside the cluster",
-            "index": 37
+            "index": 41
            },
            "traefik": {
             "text": "Web front door: sends each site's traffic to its pod",
-            "index": 38
+            "index": 42
            },
            "metrics-server": {
             "text": "k3s: live CPU and memory for kubectl top",
-            "index": 39
+            "index": 43
            },
            "local-path-provisioner": {
             "text": "k3s: makes the disk folders pods keep data in",
-            "index": 40
+            "index": 44
            },
            "svclb-traefik-*": {
-            "text": "The k3s cluster itself: k3s server, Traefik ingress, CoreDNS, metrics-server, local-path storage, priority classes, old-address forward",
-            "index": 41
+            "text": "The k3s cluster itself: k3s server, Traefik ingress, CoreDNS, metrics-server, local-path storage, priority classes",
+            "index": 45
            },
            "registry": {
             "text": "Local image store (not used yet)",
-            "index": 42
+            "index": 46
            },
            "source-controller": {
             "text": "Flux: pulls the Infra repo from GitHub",
-            "index": 43
+            "index": 47
            },
            "kustomize-controller": {
             "text": "Flux: applies k8s/ from main every 10 min",
-            "index": 44
+            "index": 48
            },
            "backup-server": {
             "text": "Nightly backup of the server",
-            "index": 45
+            "index": 49
            },
            "backup-acer": {
             "text": "Nightly backup of the Acer",
-            "index": 46
+            "index": 50
            },
            "email-remove": {
             "text": "Gmail archiver, every 3 minutes",
-            "index": 47
+            "index": 51
            },
            "mail-open-review": {
             "text": "On demand, from a button: what is still open in the last 30 days of mail in the 3 accounts (to do, coming up, waiting on someone, missed), job search only or everything, emailed (Email-remove open_review.py)",
-            "index": 48
+            "index": 52
            },
            "mail-review-button": {
             "text": "On demand, from a button: what is still open in the last 30 days of mail in the 3 accounts (to do, coming up, waiting on someone, missed), job search only or everything, emailed (Email-remove open_review.py)",
-            "index": 49
+            "index": 53
            },
            "svclb-traefik": {
             "text": "k3s: passes ports 80/443 on each machine to Traefik",
-            "index": 50
+            "index": 54
            },
            "fm-browser-acer-0": {
             "text": "Free Motion browser, lane 1",
-            "index": 51
+            "index": 55
            },
            "fm-browser-acer-1": {
             "text": "Free Motion browser, lane 2",
-            "index": 52
+            "index": 56
            },
            "cat-monitor": {
             "text": "Nightly GPU cat detection",
-            "index": 53
+            "index": 57
+           },
+           "portainer": {
+            "text": "Web page for Docker and Kubernetes",
+            "index": 58
            }
           }
          }
@@ -1701,149 +1721,169 @@
             "text": "Loads Okkazeo pages through the day",
             "index": 17
            },
+           "boardgamefinder-monthly-review": {
+            "text": "Monthly check of new French titles and Okkazeo pages (suspended)",
+            "index": 18
+           },
            "bg-taste-match-fetch": {
             "text": "Downloads the reviewers' videos' audio, every 2 hours",
-            "index": 18
+            "index": 19
            },
            "bg-taste-match-llm": {
             "text": "Rates the reviewers with AI, hourly at night",
-            "index": 19
+            "index": 20
            },
            "bg-taste-match-gpu": {
             "text": "Whisper captions on the GPU, hourly, with a heat guard",
-            "index": 20
+            "index": 21
+           },
+           "bg-taste-match-speakers": {
+            "text": "Board game YouTube reviewers matched to a BGG profile (downloads, Whisper captions, speaker separation, LLM rating)",
+            "index": 22
            },
            "bg-taste-match-shell": {
             "text": "Idle helper for running bg-taste-match stages by hand",
-            "index": 21
+            "index": 23
            },
            "cat-flash": {
             "text": "The cat's flash-of-the-day video, 00:20 and 19:20",
-            "index": 22
+            "index": 24
            },
-           "portainer": {
-            "text": "Web page for Docker and Kubernetes",
-            "index": 23
+           "cat-mail": {
+            "text": "Every morning: how long Simba and Nala ate yesterday (a rough estimate from the camera), then an email to the owner with that and the flash of the day attached",
+            "index": 25
+           },
+           "cat-feeding": {
+            "text": "Every night at 22:02: every visit to the bowls from 22:00 the day before to 22:00 on video, emailed to the owner sped up to fit, and at real speed on the cat cam site",
+            "index": 26
            },
            "beszel": {
             "text": "Simple per-machine monitor (beszel.machaka.net)",
-            "index": 24
+            "index": 27
            },
            "beszel-agent": {
             "text": "Beszel's collector on the server",
-            "index": 25
+            "index": 28
            },
            "beszel-agent-worker": {
             "text": "Beszel's collector on the Acer",
-            "index": 26
+            "index": 29
            },
            "uptime-kuma": {
             "text": "Up/down checks of the sites",
-            "index": 27
+            "index": 30
            },
            "homepage": {
             "text": "The lab.machaka.net menu",
-            "index": 28
+            "index": 31
            },
            "prometheus": {
             "text": "Collects every metric every 30 s, keeps 15 days",
-            "index": 29
+            "index": 32
            },
            "kube-state-metrics": {
             "text": "Numbers about pods, jobs and restarts for Prometheus",
-            "index": 30
+            "index": 33
            },
            "grafana": {
             "text": "These dashboards",
-            "index": 31
+            "index": 34
            },
            "alertmanager": {
             "text": "Emails Prometheus's alerts",
-            "index": 32
+            "index": 35
            },
            "node-exporter": {
             "text": "Machine CPU, memory, disks and temperatures",
-            "index": 33
+            "index": 36
            },
            "process-exporter": {
             "text": "Memory per program outside containers",
-            "index": 34
+            "index": 37
            },
            "nvidia-gpu-exporter": {
             "text": "The GTX 1050's load, memory and heat",
-            "index": 35
+            "index": 38
            },
            "gpu-procs": {
             "text": "Which program is on the GPU",
-            "index": 36
+            "index": 39
+           },
+           "fm-metrics": {
+            "text": "Free Motion's numbers for Prometheus (applications by outcome, the live check, each pool build, daemon jobs, the dashboard agent, Gmail OVERQUOTA, writers and drivers that can work, applying paused for want of a writer, sign-outs, round progress emails lost, open agent-inbox items and the oldest's age, end-of-round steps that failed (off until their folder is mounted)), read from its files; the alerts and the Grafana page Free Motion use them",
+            "index": 40
            },
            "coredns": {
             "text": "k3s: name lookups inside the cluster",
-            "index": 37
+            "index": 41
            },
            "traefik": {
             "text": "Web front door: sends each site's traffic to its pod",
-            "index": 38
+            "index": 42
            },
            "metrics-server": {
             "text": "k3s: live CPU and memory for kubectl top",
-            "index": 39
+            "index": 43
            },
            "local-path-provisioner": {
             "text": "k3s: makes the disk folders pods keep data in",
-            "index": 40
+            "index": 44
            },
            "svclb-traefik-*": {
-            "text": "The k3s cluster itself: k3s server, Traefik ingress, CoreDNS, metrics-server, local-path storage, priority classes, old-address forward",
-            "index": 41
+            "text": "The k3s cluster itself: k3s server, Traefik ingress, CoreDNS, metrics-server, local-path storage, priority classes",
+            "index": 45
            },
            "registry": {
             "text": "Local image store (not used yet)",
-            "index": 42
+            "index": 46
            },
            "source-controller": {
             "text": "Flux: pulls the Infra repo from GitHub",
-            "index": 43
+            "index": 47
            },
            "kustomize-controller": {
             "text": "Flux: applies k8s/ from main every 10 min",
-            "index": 44
+            "index": 48
            },
            "backup-server": {
             "text": "Nightly backup of the server",
-            "index": 45
+            "index": 49
            },
            "backup-acer": {
             "text": "Nightly backup of the Acer",
-            "index": 46
+            "index": 50
            },
            "email-remove": {
             "text": "Gmail archiver, every 3 minutes",
-            "index": 47
+            "index": 51
            },
            "mail-open-review": {
             "text": "On demand, from a button: what is still open in the last 30 days of mail in the 3 accounts (to do, coming up, waiting on someone, missed), job search only or everything, emailed (Email-remove open_review.py)",
-            "index": 48
+            "index": 52
            },
            "mail-review-button": {
             "text": "On demand, from a button: what is still open in the last 30 days of mail in the 3 accounts (to do, coming up, waiting on someone, missed), job search only or everything, emailed (Email-remove open_review.py)",
-            "index": 49
+            "index": 53
            },
            "svclb-traefik": {
             "text": "k3s: passes ports 80/443 on each machine to Traefik",
-            "index": 50
+            "index": 54
            },
            "fm-browser-acer-0": {
             "text": "Free Motion browser, lane 1",
-            "index": 51
+            "index": 55
            },
            "fm-browser-acer-1": {
             "text": "Free Motion browser, lane 2",
-            "index": 52
+            "index": 56
            },
            "cat-monitor": {
             "text": "Nightly GPU cat detection",
-            "index": 53
+            "index": 57
+           },
+           "portainer": {
+            "text": "Web page for Docker and Kubernetes",
+            "index": 58
            }
           }
          }
@@ -2400,149 +2440,169 @@
             "text": "Loads Okkazeo pages through the day",
             "index": 17
            },
+           "boardgamefinder-monthly-review": {
+            "text": "Monthly check of new French titles and Okkazeo pages (suspended)",
+            "index": 18
+           },
            "bg-taste-match-fetch": {
             "text": "Downloads the reviewers' videos' audio, every 2 hours",
-            "index": 18
+            "index": 19
            },
            "bg-taste-match-llm": {
             "text": "Rates the reviewers with AI, hourly at night",
-            "index": 19
+            "index": 20
            },
            "bg-taste-match-gpu": {
             "text": "Whisper captions on the GPU, hourly, with a heat guard",
-            "index": 20
+            "index": 21
+           },
+           "bg-taste-match-speakers": {
+            "text": "Board game YouTube reviewers matched to a BGG profile (downloads, Whisper captions, speaker separation, LLM rating)",
+            "index": 22
            },
            "bg-taste-match-shell": {
             "text": "Idle helper for running bg-taste-match stages by hand",
-            "index": 21
+            "index": 23
            },
            "cat-flash": {
             "text": "The cat's flash-of-the-day video, 00:20 and 19:20",
-            "index": 22
+            "index": 24
            },
-           "portainer": {
-            "text": "Web page for Docker and Kubernetes",
-            "index": 23
+           "cat-mail": {
+            "text": "Every morning: how long Simba and Nala ate yesterday (a rough estimate from the camera), then an email to the owner with that and the flash of the day attached",
+            "index": 25
+           },
+           "cat-feeding": {
+            "text": "Every night at 22:02: every visit to the bowls from 22:00 the day before to 22:00 on video, emailed to the owner sped up to fit, and at real speed on the cat cam site",
+            "index": 26
            },
            "beszel": {
             "text": "Simple per-machine monitor (beszel.machaka.net)",
-            "index": 24
+            "index": 27
            },
            "beszel-agent": {
             "text": "Beszel's collector on the server",
-            "index": 25
+            "index": 28
            },
            "beszel-agent-worker": {
             "text": "Beszel's collector on the Acer",
-            "index": 26
+            "index": 29
            },
            "uptime-kuma": {
             "text": "Up/down checks of the sites",
-            "index": 27
+            "index": 30
            },
            "homepage": {
             "text": "The lab.machaka.net menu",
-            "index": 28
+            "index": 31
            },
            "prometheus": {
             "text": "Collects every metric every 30 s, keeps 15 days",
-            "index": 29
+            "index": 32
            },
            "kube-state-metrics": {
             "text": "Numbers about pods, jobs and restarts for Prometheus",
-            "index": 30
+            "index": 33
            },
            "grafana": {
             "text": "These dashboards",
-            "index": 31
+            "index": 34
            },
            "alertmanager": {
             "text": "Emails Prometheus's alerts",
-            "index": 32
+            "index": 35
            },
            "node-exporter": {
             "text": "Machine CPU, memory, disks and temperatures",
-            "index": 33
+            "index": 36
            },
            "process-exporter": {
             "text": "Memory per program outside containers",
-            "index": 34
+            "index": 37
            },
            "nvidia-gpu-exporter": {
             "text": "The GTX 1050's load, memory and heat",
-            "index": 35
+            "index": 38
            },
            "gpu-procs": {
             "text": "Which program is on the GPU",
-            "index": 36
+            "index": 39
+           },
+           "fm-metrics": {
+            "text": "Free Motion's numbers for Prometheus (applications by outcome, the live check, each pool build, daemon jobs, the dashboard agent, Gmail OVERQUOTA, writers and drivers that can work, applying paused for want of a writer, sign-outs, round progress emails lost, open agent-inbox items and the oldest's age, end-of-round steps that failed (off until their folder is mounted)), read from its files; the alerts and the Grafana page Free Motion use them",
+            "index": 40
            },
            "coredns": {
             "text": "k3s: name lookups inside the cluster",
-            "index": 37
+            "index": 41
            },
            "traefik": {
             "text": "Web front door: sends each site's traffic to its pod",
-            "index": 38
+            "index": 42
            },
            "metrics-server": {
             "text": "k3s: live CPU and memory for kubectl top",
-            "index": 39
+            "index": 43
            },
            "local-path-provisioner": {
             "text": "k3s: makes the disk folders pods keep data in",
-            "index": 40
+            "index": 44
            },
            "svclb-traefik-*": {
-            "text": "The k3s cluster itself: k3s server, Traefik ingress, CoreDNS, metrics-server, local-path storage, priority classes, old-address forward",
-            "index": 41
+            "text": "The k3s cluster itself: k3s server, Traefik ingress, CoreDNS, metrics-server, local-path storage, priority classes",
+            "index": 45
            },
            "registry": {
             "text": "Local image store (not used yet)",
-            "index": 42
+            "index": 46
            },
            "source-controller": {
             "text": "Flux: pulls the Infra repo from GitHub",
-            "index": 43
+            "index": 47
            },
            "kustomize-controller": {
             "text": "Flux: applies k8s/ from main every 10 min",
-            "index": 44
+            "index": 48
            },
            "backup-server": {
             "text": "Nightly backup of the server",
-            "index": 45
+            "index": 49
            },
            "backup-acer": {
             "text": "Nightly backup of the Acer",
-            "index": 46
+            "index": 50
            },
            "email-remove": {
             "text": "Gmail archiver, every 3 minutes",
-            "index": 47
+            "index": 51
            },
            "mail-open-review": {
             "text": "On demand, from a button: what is still open in the last 30 days of mail in the 3 accounts (to do, coming up, waiting on someone, missed), job search only or everything, emailed (Email-remove open_review.py)",
-            "index": 48
+            "index": 52
            },
            "mail-review-button": {
             "text": "On demand, from a button: what is still open in the last 30 days of mail in the 3 accounts (to do, coming up, waiting on someone, missed), job search only or everything, emailed (Email-remove open_review.py)",
-            "index": 49
+            "index": 53
            },
            "svclb-traefik": {
             "text": "k3s: passes ports 80/443 on each machine to Traefik",
-            "index": 50
+            "index": 54
            },
            "fm-browser-acer-0": {
             "text": "Free Motion browser, lane 1",
-            "index": 51
+            "index": 55
            },
            "fm-browser-acer-1": {
             "text": "Free Motion browser, lane 2",
-            "index": 52
+            "index": 56
            },
            "cat-monitor": {
             "text": "Nightly GPU cat detection",
-            "index": 53
+            "index": 57
+           },
+           "portainer": {
+            "text": "Web page for Docker and Kubernetes",
+            "index": 58
            }
           }
          }

@@ -503,10 +503,10 @@
   system: board-games
   lifecycle: production
   depends_on: [llm-gateway]
-  runs: "k8s apps/CronJob boardgamefinder (nightly pipeline) and apps/CronJob boardgamefinder-fetch (Okkazeo pages, all day) on acer-laptop"
+  runs: "k8s apps/CronJob boardgamefinder (nightly pipeline) and apps/CronJob boardgamefinder-fetch (Okkazeo pages, all day) on acer-laptop; apps/CronJob boardgamefinder-monthly-review (French titles and Okkazeo pages through fm-llm, BoardGameFinder#1) prepared there, suspended"
   manifest: Infra/k8s/apps/boardgamefinder/boardgamefinder.yaml
   image: "boardgamefinder:2026-12-06b for both CronJobs, built on the server in ~/build/boardgamefinder-20261206b from a git archive of master bc48e82 (pull Never). Before: 2026-12-06a (99858d9); 2026-12-04a (d9b4fc7); fetcher 2026-12-03b (8b64bf0), night job 2026-11-22c (f43875d)."
-  schedule: "boardgamefinder-fetch 0 10 * * * Europe/Paris, stops itself at 04:00 (startingDeadlineSeconds 6 h, activeDeadlineSeconds 18.5 h, batch-high, 128Mi since 2026-11-24 (was 384Mi; uses ~310 MB), a push-out restarts it rather than failing the day). boardgamefinder 30 4 * * * Europe/Paris (startingDeadlineSeconds 1 h, activeDeadlineSeconds 5 h, batch-make-room, 512Mi). Before 2026-11-22: one job at 05:00 (07:00 until 11-20)."
+  schedule: "boardgamefinder-fetch 0 10 * * * Europe/Paris, stops itself at 04:00 (startingDeadlineSeconds 6 h, activeDeadlineSeconds 18.5 h, batch-high, 128Mi since 2026-11-24 (was 384Mi; uses ~310 MB), a push-out restarts it rather than failing the day). boardgamefinder 30 4 * * * Europe/Paris (startingDeadlineSeconds 1 h, activeDeadlineSeconds 5 h, batch-make-room, 512Mi). Before 2026-11-22: one job at 05:00 (07:00 until 11-20). boardgamefinder-monthly-review 30 6 1-10 * * Europe/Paris, suspended since it was written (2026-12-08): a run that has to stop carries on the next morning, and once the month is mailed the later starts do nothing (activeDeadlineSeconds 3 h, batch-low, 256Mi)."
   url: "none (results on https://deals.machaka.net through the lab)"
   data:
     - "hostPath /srv/apps/boardgamefinder/data and /srv/apps/boardgamefinder/Log on the Acer"
@@ -520,7 +520,9 @@
   probes:
     - {k8s: apps/CronJob/boardgamefinder, max_age_h: 26}
     - {k8s: apps/CronJob/boardgamefinder-fetch, max_age_h: 26}
+    - {k8s: apps/CronJob/boardgamefinder-monthly-review, paused_on_purpose: true}
   drift:
+    - "2026-12-08: boardgamefinder-monthly-review is suspended on purpose: its model (BGF_REVIEW_MODEL, from monthly_review.py measure) and its own Okkazeo browser label (BGF_REVIEW_USER_AGENT, the user's call) are not chosen, and image 2026-12-06b lacks the label setting (BoardGameFinder branch claude/bgf-1-monthly-review-gateway). The PC's Claude task boardgamefinder-monthly-review still does the review on the 1st. When it goes live: set both, a new image, un-suspend, and change its probe to max_age_h: 768."
     - "From 2026-12-03 to 12-04 the two CronJobs ran different images (the night job held back while master had the unreviewed bundle review, ed7e00e, which the user rejected and which was dropped). Since 2026-12-04 both run 2026-12-04a."
   notes:
     - "2026-12-06 ~05:10 (the user's call, replacing the every-second-day rule below the same morning): each browser label has a daily allowance in data/fetch/allowances.json on the Acer, adjusted each morning from the night's record (cycles.jsonl) of the day before: 120 to start, up a fifth when not refused and mostly used, half its good pages when refused part way, a day's rest then half when refused from the start, between 30 and 300. The day plans as many game pages as the allowances leave room for (at least half of them), those checked longest ago first. The fetcher's morning log line lists each label's allowance and why."

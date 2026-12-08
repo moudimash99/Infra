@@ -134,3 +134,77 @@ spec:
           volumes:
             - name: data
               hostPath: { path: /srv/apps/boardgamefinder/data, type: Directory }
+---
+# The monthly review of new French titles and Okkazeo pages through fm-llm's gateway (BoardGameFinder#1,
+# docs/monthly_review.md there). PREPARED, NOT LIVE (2026-12-08): suspended, and nothing applied by hand. Until it runs,
+# the PC's Claude task boardgamefinder-monthly-review does the review on the 1st. Before un-suspending:
+#   - the image must hold BoardGameFinder's BGF_REVIEW_USER_AGENT setting (branch claude/bgf-1-monthly-review-gateway,
+#     not yet on master); 2026-12-06b below does not;
+#   - BGF_REVIEW_MODEL: chosen with `monthly_review.py measure` (gemma first, claude-sonnet if needed); empty, the run
+#     stops at once (exit 2);
+#   - BGF_REVIEW_USER_AGENT: a browser label of its own (the user's call), not one of the fetcher's five (their daily
+#     allowances don't count these loads), not a Windows Chrome (the PC's and the user's own), not the image's own
+#     Linux Chromium (cut off 2026-12-02); empty, Chrome sends its own;
+#   - in Infra services.yaml, change its probe from paused_on_purpose to max_age_h: 768.
+# Every morning from the 1st to the 10th at 06:30: after the nightly job (04:30, about an hour) and before the fetcher
+# (10:00); activeDeadlineSeconds ends it by 09:30 at the latest. It reads Games.db read-only and changes nothing; it
+# saves its work in data/reviews/<month>/ and emails the decisions once (data/reviews/<month>/mailed), which are applied
+# only on the user's reply, from the PC. Okkazeo loads: the name sweep and each page found, one per 20 s at most.
+# Exit 75 (no model free (503), the gateway failing, or Okkazeo refusing 5 loads in a row) means try again tomorrow,
+# with everything so far kept and nothing guessed, so it ends the Job as a success; the next morning carries on.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: boardgamefinder-monthly-review
+  namespace: apps
+  labels: { app: boardgamefinder-monthly-review }
+spec:
+  suspend: true
+  schedule: "30 6 1-10 * *"
+  timeZone: Europe/Paris
+  startingDeadlineSeconds: 3600
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 10800   # 3 h: out of the way before the fetcher starts at 10:00
+      template:
+        metadata:
+          labels: { app: boardgamefinder-monthly-review }
+        spec:
+          restartPolicy: Never
+          nodeSelector: { kubernetes.io/hostname: acer-laptop }
+          tolerations:
+            - { key: dedicated, value: worker, effect: NoSchedule }
+          # batch-low: it carries on the next morning, so it waits for room and never pushes anyone out (Free Motion
+          # keeps the Acer). At 06:30 the fetcher is off and the mail classifier asleep, so there is usually room.
+          priorityClassName: batch-low
+          containers:
+            - name: review
+              image: docker.io/library/boardgamefinder:2026-12-06b
+              imagePullPolicy: Never
+              command:
+                - sh
+                - -c
+                - >-
+                  python scripts/monthly_review.py run; rc=$?;
+                  if [ "$rc" -eq 75 ]; then echo "Not done: trying again tomorrow (exit 75)."; exit 0; fi;
+                  exit "$rc"
+              envFrom:
+                - secretRef: { name: boardgamefinder }   # the Gmail sender for the email
+              env:
+                - { name: FM_LLM_URL, value: "http://192.168.1.116:8792" }
+                - { name: BGF_REVIEW_MODEL, value: "" }        # not chosen yet: see above
+                - { name: BGF_REVIEW_USER_AGENT, value: "" }   # not chosen yet: see above
+              volumeMounts:
+                - { name: data, mountPath: /app/data }
+              resources:
+                # One Chromium without images, like the fetcher's (~310 MB fresh, peaks 555-691 MiB over a day there).
+                # Booked below its use, like the other low-rank jobs.
+                requests: { cpu: 100m, memory: 256Mi }
+                limits: { memory: 1Gi }
+          volumes:
+            - name: data
+              hostPath: { path: /srv/apps/boardgamefinder/data, type: Directory }
