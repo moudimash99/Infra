@@ -520,7 +520,7 @@
   depends_on: [llm-gateway]
   runs: "k8s apps/CronJob boardgamefinder (nightly pipeline) and apps/CronJob boardgamefinder-fetch (Okkazeo pages, all day) on acer-laptop; apps/CronJob boardgamefinder-monthly-review (French titles and Okkazeo pages through fm-llm, BoardGameFinder#1) prepared there, suspended"
   manifest: Infra/k8s/apps/boardgamefinder/boardgamefinder.yaml
-  image: "boardgamefinder:2026-12-06b for both CronJobs, built on the server in ~/build/boardgamefinder-20261206b from a git archive of master bc48e82 (pull Never). Before: 2026-12-06a (99858d9); 2026-12-04a (d9b4fc7); fetcher 2026-12-03b (8b64bf0), night job 2026-11-22c (f43875d)."
+  image: "boardgamefinder:2026-12-08a for all three CronJobs, built on the server in ~/build/boardgamefinder-20261208a from a git archive of master e3e74be (pull Never). Before: 2026-12-06b (bc48e82); 2026-12-06a (99858d9); 2026-12-04a (d9b4fc7); fetcher 2026-12-03b (8b64bf0), night job 2026-11-22c (f43875d)."
   schedule: "boardgamefinder-fetch 0 10 * * * Europe/Paris, stops itself at 04:00 (startingDeadlineSeconds 6 h, activeDeadlineSeconds 18.5 h, batch-high, 128Mi since 2026-11-24 (was 384Mi; uses ~310 MB), a push-out restarts it rather than failing the day). boardgamefinder 30 4 * * * Europe/Paris (startingDeadlineSeconds 1 h, activeDeadlineSeconds 5 h, batch-make-room, 512Mi). Before 2026-11-22: one job at 05:00 (07:00 until 11-20). boardgamefinder-monthly-review 30 6 1-10 * * Europe/Paris, suspended since it was written (2026-12-08): a run that has to stop carries on the next morning, and once the month is mailed the later starts do nothing (activeDeadlineSeconds 3 h, batch-low, 256Mi)."
   url: "none (results on https://deals.machaka.net through the lab)"
   data:

@@ -52,7 +52,7 @@ spec:
           priorityClassName: batch-make-room
           containers:
             - name: pipeline
-              image: docker.io/library/boardgamefinder:2026-12-06b
+              image: docker.io/library/boardgamefinder:2026-12-08a
               imagePullPolicy: Never
               envFrom:
                 - secretRef: { name: boardgamefinder }
@@ -111,7 +111,7 @@ spec:
           priorityClassName: batch-high
           containers:
             - name: fetch
-              image: docker.io/library/boardgamefinder:2026-12-06b
+              image: docker.io/library/boardgamefinder:2026-12-08a
               imagePullPolicy: Never
               command: ["python", "scripts/fetch_pages.py"]
               env:
@@ -183,7 +183,7 @@ spec:
           priorityClassName: batch-low
           containers:
             - name: review
-              image: docker.io/library/boardgamefinder:2026-12-06b
+              image: docker.io/library/boardgamefinder:2026-12-08a
               imagePullPolicy: Never
               command:
                 - sh
