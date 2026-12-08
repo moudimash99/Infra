@@ -1,14 +1,15 @@
 # The cluster's own image registry (2026-11-10), so images built on the server reach every node without
-# `docker save | ssh … k3s ctr images import`. Plain HTTP on the home network, no login: images hold no secrets
-# (logins and data live in volumes).
-#   push (on the server):  docker tag <img> localhost:5000/<name>:<tag> && docker push localhost:5000/<name>:<tag>
-#   use (in a pod):        image: 192.168.1.116:5000/<name>:<tag>
-# Each node needs /etc/rancher/k3s/registries.yaml (k3s, then restart k3s or k3s-agent):
-#   mirrors:
-#     "192.168.1.116:5000":
-#       endpoint: ["http://192.168.1.116:5000"]
-# Storage: /srv/apps/registry on the server. Delete old tags with the registry API, then run
-# `kubectl -n kube-system exec deploy/registry -- registry garbage-collect /etc/docker/registry/config.yml`.
+# `docker save | ssh … k3s ctr images import`. Plain HTTP, no login: images hold no secrets (logins and data live in
+# volumes). Wiring the nodes and the first app to it: Infra#16, docs/registry.md (the runbook).
+# Address: 192.168.1.116:5000, the server's home-network address only (hostPort with hostIP; since Infra#16 it no
+# longer answers on the server's other addresses, such as Tailscale or localhost).
+#   push (on the server):  docker tag <img> 192.168.1.116:5000/<name>:<tag> && docker push 192.168.1.116:5000/<name>:<tag>
+#                          (Docker needs it in "insecure-registries" once: docs/registry.md)
+#   use (in a pod):        image: 192.168.1.116:5000/<name>:<tag>, imagePullPolicy: IfNotPresent
+# Each node needs /etc/rancher/k3s/registries.yaml (template scripts/registries.yaml) and a restart of k3s or
+# k3s-agent: `python scripts/registry_nodes.py server|acer [--apply]` from the PC, between Free Motion rounds.
+# Storage: /srv/apps/registry on the server. Keep the tag in use plus the one before; delete old ones with the
+# registry API, then garbage-collect (commands in docs/registry.md).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -31,7 +32,7 @@ spec:
           env:
             - { name: REGISTRY_STORAGE_DELETE_ENABLED, value: "true" }
           ports:
-            - { name: http, containerPort: 5000, hostPort: 5000 }
+            - { name: http, containerPort: 5000, hostPort: 5000, hostIP: 192.168.1.116 }   # home network only
           volumeMounts:
             - { name: data, mountPath: /var/lib/registry }
           readinessProbe:

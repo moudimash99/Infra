@@ -290,7 +290,7 @@
     repo: C:\Users\Moudimash99\Documents\Coding\Infra\lab
     branch: main
     deployed: "a751c14 (tag 2026-12-05-noportainer, built by lab/build.sh from a clean lab/ at that commit: the Portainer link is gone from the tools list; before it, 7b7ec7a: Food hatches the hours the feeder was out of the camera's view; Infra/lab is a folder, not a repo of its own, so status.py does not compare it)"
-  deploy: "From the PC, Infra root: `sh lab/build.sh TAG` (builds on the server, imports on the Acer through the PC), set the tag in lab.yaml, apply."
+  deploy: "From the PC, Infra root: `LOAD=1 sh lab/build.sh TAG` (builds on the server, imports on the Acer through the PC; plain `sh lab/build.sh` pushes to the registry instead, for after Infra#16's switch), set the tag in lab.yaml, commit and push (Flux applies)."
   check: "Readiness/liveness GET /healthz on :8080; Prometheus scrapes :8081/metrics (pod annotations); Homepage Pipelines tiles read /api/summary/*"
   probes:
     - {pc_task: "\\lab-report"}
@@ -1216,7 +1216,7 @@
   system: platform
   lifecycle: experimental
   depends_on: []
-  runs: k8s kube-system/Deployment registry on moudimash99 (hostPort 5000)
+  runs: k8s kube-system/Deployment registry on moudimash99 (hostPort 5000 on 192.168.1.116 only)
   manifest: Infra/k8s/cluster/registry.yaml
   image: "registry (upstream)"
   schedule: null
@@ -1224,13 +1224,16 @@
   data:
     - "hostPath /srv/apps/registry on the server"
   code: { repo: none (upstream image), branch: null }
-  deploy: "Apply registry.yaml; each node then needs /etc/rancher/k3s/registries.yaml and a k3s restart."
-  check: "Readiness GET /v2/ on :5000"
+  deploy: "registry.yaml (Flux). Each node then needs /etc/rancher/k3s/registries.yaml (template scripts/registries.yaml) and a restart of k3s / k3s-agent: `python scripts/registry_nodes.py server|acer [--apply]` from the PC, between Free Motion rounds. Pushing from the server needs 192.168.1.116:5000 in Docker's insecure-registries (reload, never restart Docker). Order and checks: docs/registry.md."
+  check: "Readiness GET /v2/ on :5000; GET http://192.168.1.116:5000/v2/_catalog lists the images"
   probes:
     - {k8s: kube-system/Deployment/registry}
+    - {http: "http://192.168.1.116:5000/v2/", expect: [200]}
   drift: []
   notes:
     - "Idle: the catalog is empty and the server has no /etc/rancher/k3s/registries.yaml (the Acer's was not checked). Every app image is still imported by hand."
+    - "Infra#16 prepared 2026-12-08 (branch claude/registry-prep): hostIP 192.168.1.116 (home network only: no longer on Tailscale or the server's localhost), the node script, the Docker step, lab/build.sh pushing; the lab's switch to the registry is the branch's last commit, to merge only once the Acer has pulled from it (docs/registry.md)."
+    - "Storage: images are 0.1-8 GB each (fm ~8 GB). Keep the tag in use plus the one before; prune with the registry API, then garbage-collect (docs/registry.md). Pulled images also land on each node's disk; the kubelet's image GC removes unused ones, and with the registry a removed image is pulled again instead of failing ErrImageNeverPull."
   menu:
     title: Registry
     icon: mdi-package-variant-closed

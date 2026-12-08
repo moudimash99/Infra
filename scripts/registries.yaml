@@ -1,0 +1,9 @@
+# /etc/rancher/k3s/registries.yaml on each k3s node (Infra#16): pull images named 192.168.1.116:5000/<name>:<tag>
+# from the cluster's own registry (k8s/cluster/registry.yaml) over plain HTTP, inside the house. No login: the
+# registry has none, and images hold no secrets.
+# Written by scripts/registry_nodes.py (it shows the change first and acts only with --apply). k3s reads this file
+# only when it starts, so the script restarts k3s (the server) or k3s-agent (the Acer) after writing it.
+mirrors:
+  "192.168.1.116:5000":
+    endpoint:
+      - "http://192.168.1.116:5000"

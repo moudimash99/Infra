@@ -171,7 +171,8 @@ disabled and blocked by `%USERPROFILE%\.fm-moved.json`: never run both (two writ
   the one its disguise names), Chromium, claude, codex, copilot, agy, gh. Built on the server, about 6 GB; loaded into
   each node with `docker save fm:<tag> | ssh <node> sudo k3s ctr images import -` until the registry is in use.
 - The registry (`k8s/cluster/registry.yaml`) runs but the nodes don't use it yet: each needs `registries.yaml` and a
-  restart of k3s (server) or k3s-agent (Acer).
+  restart of k3s (server) or k3s-agent (Acer). Wiring them, and moving the lab first, is the runbook in
+  `docs/registry.md` (Infra#16): `scripts/registry_nodes.py` per node, then "build, push, commit the tag".
 
 Scheduled jobs (CronJobs, no web page), moved from the Windows PC on 2026-11-10. The PC stays as a backup: its copies
 of the code and data stopped updating that day.
@@ -239,7 +240,8 @@ never start it while the pod runs. Its old recordings copy slowly to the Acer th
 stops by itself after 48 hours). `/var/lib/frigate/copy-done` on the Acer means it finished. After that,
 `~/frigate/storage` on the server can go.
 
-Images are built on the server and loaded by hand until there is a registry. For the website:
+Images are built on the server and loaded by hand until each app moves to the registry (`docs/registry.md`, the lab
+first). For the website:
 `docker save <image> | sudo k3s ctr images import -`. For an app on the Acer:
 
 ```
