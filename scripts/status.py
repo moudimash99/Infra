@@ -306,15 +306,18 @@ def code_check(svc, s, keys):
 
 
 LIFECYCLES = {"production", "experimental", "deprecated"}
+OWNERS = {"free-motion", "games-web", "cats-mail", "platform", "secretary"}  # the agents; services.yaml header
 
 
 def catalog_problems(services):
-    """The catalog's own fields: every entry has a system and a known lifecycle, and depends_on names entries."""
+    """The catalog's own fields: every entry has a system, a known owner and a known lifecycle, and depends_on names entries."""
     names, out = {svc["name"] for svc in services}, []
     for svc in services:
         n = svc["name"]
         if not svc.get("system"):
             out.append(f"{n}: no system")
+        if svc.get("owner") not in OWNERS:
+            out.append(f"{n}: owner {svc.get('owner')!r} is not one of {', '.join(sorted(OWNERS))}")
         if svc.get("lifecycle") not in LIFECYCLES:
             out.append(f"{n}: lifecycle {svc.get('lifecycle')!r} is not one of {', '.join(sorted(LIFECYCLES))}")
         out += [f"{n}: depends_on {d!r} is not an entry" for d in svc.get("depends_on") or [] if d not in names]

@@ -9,6 +9,8 @@
 #   kind        web-app | scheduled-job | tool | monitoring | cluster | pc-task
 #   system      the product it belongs to (website, board-games, cats, free-motion, gmail, job-scrapers, lab,
 #               monitoring, platform); menus and lists group by it
+#   owner       the agent that looks after it (since 2026-12-08, user's split): free-motion (with job-scrapers),
+#               games-web (board games + website), cats-mail, platform (monitoring, cluster, lab), secretary
 #   lifecycle   production | experimental | deprecated
 #   depends_on  entries it needs in order to work, beyond what everything uses (k3s-system, edge-proxy)
 #   runs, manifest
@@ -44,6 +46,7 @@
   what: Personal website (Next.js) with the CV link tracking and its admin links dashboard.
   kind: web-app
   system: website
+  owner: games-web
   lifecycle: production
   depends_on: []
   runs: k8s apps/Deployment website on moudimash99 (server)
@@ -78,6 +81,7 @@
   what: Cat weight tracker (Flask + SQLite).
   kind: web-app
   system: cats
+  owner: cats-mail
   lifecycle: production
   depends_on: []
   runs: k8s apps/Deployment cat-weight on acer-laptop
@@ -113,6 +117,7 @@
   what: BoardGameGeek collection explorer (Django + SQLite).
   kind: web-app
   system: board-games
+  owner: games-web
   lifecycle: production
   depends_on: []
   runs: k8s apps/Deployment boardxplorer on acer-laptop
@@ -149,6 +154,7 @@
   what: Unmatched fighter matcher, strategy guides and tournaments (Flask + gunicorn).
   kind: web-app
   system: board-games
+  owner: games-web
   lifecycle: production
   depends_on: []
   runs: k8s apps/Deployment unmatched on acer-laptop; apps/CronJob unmatched-restart on moudimash99 (Mondays 08:00 UTC)
@@ -192,6 +198,7 @@
   what: Frigate NVR for the living-room camera (recordings; detection on the Intel GPU with the cats' own model, Simba/Nala).
   kind: web-app
   system: cats
+  owner: cats-mail
   lifecycle: production
   depends_on: []
   runs: k8s apps/Deployment frigate on acer-laptop (hostNetwork, privileged)
@@ -231,6 +238,7 @@
   what: Free Motion's dashboard server (fm-orchestrator/freemotion-hub/server.mjs with fm-web's page) and the agents' hub.
   kind: web-app
   system: free-motion
+  owner: free-motion
   lifecycle: production
   depends_on: [tailscale]
   runs: k8s apps/Deployment freemotion-hub on moudimash99 (server)
@@ -267,6 +275,7 @@
   what: "The lab, one process serving Taste Match, Deals and Cat cam (status sites for the jobs), the homelab tool that replaces Grafana's dashboards (lab.machaka.net/machines: Now, Jobs, each machine, Apps and each app, Network, Alarms) plus the PC report intake."
   kind: web-app
   system: lab
+  owner: platform
   lifecycle: production
   depends_on: [bg-taste-match, boardgamefinder, cat-camera-jobs, cat-weight, frigate, mail-classifier, prometheus]
   runs: k8s tools/Deployment lab on acer-laptop
@@ -317,6 +326,7 @@
   what: "Trained mail classifier API for the Gmail archiver. Since 2026-11-11 it decides (archiver MODEL_DECIDES = True): it archives emails the rules keep when it is sure and no guard or block applies. If it does not answer within 3 s, the email stays in the inbox."
   kind: web-app
   system: gmail
+  owner: cats-mail
   lifecycle: production
   depends_on: []
   runs: "k8s apps/Deployment mail-classifier on acer-laptop (rank steps-aside since 2026-11-20, strategy Recreate; 0 or 1 copy at night since 2026-11-21, owned by apps/Deployment mail-classifier-waker)"
@@ -356,6 +366,7 @@
   what: "fm-llm's ask service, the one way the home's projects call a model (gemma, Gemini, Claude on the Max login, and the Anthropic API credit: claude-haiku-api, claude-sonnet-api, claude-opus-api)."
   kind: web-app
   system: free-motion
+  owner: free-motion
   lifecycle: production
   depends_on: []
   runs: k8s apps/Deployment llm-gateway on moudimash99 (server)
@@ -392,6 +403,7 @@
   what: "Spirit Island Planner: setups for 1 to 6 players (spirits that work well together, with an adversary, level and scenario matched to skill). One static page."
   kind: web-app
   system: board-games
+  owner: games-web
   lifecycle: production
   depends_on: []
   runs: k8s apps/Deployment spirit-island on moudimash99 (server)
@@ -436,6 +448,7 @@
   what: Free Motion job-application automation (controller daemon, one browser per lane, the ChatGPT/Gemini website writer).
   kind: scheduled-job
   system: free-motion
+  owner: free-motion
   lifecycle: production
   depends_on: [freemotion-hub, nfs-exports]
   runs: >-
@@ -501,6 +514,7 @@
   what: "Daily board game deal search (Okkazeo listings, BGG ranks, prices, deal email). Two CronJobs since 2026-11-22: an all-day Okkazeo page fetcher and the nightly pipeline that reads its pages."
   kind: scheduled-job
   system: board-games
+  owner: games-web
   lifecycle: production
   depends_on: [llm-gateway]
   runs: "k8s apps/CronJob boardgamefinder (nightly pipeline) and apps/CronJob boardgamefinder-fetch (Okkazeo pages, all day) on acer-laptop"
@@ -560,6 +574,7 @@
   what: Board game YouTube reviewers matched to a BGG profile (downloads, Whisper captions, speaker separation, LLM rating).
   kind: scheduled-job
   system: board-games
+  owner: games-web
   lifecycle: production
   depends_on: [free-motion, llm-gateway, nfs-exports]
   runs: "k8s apps/CronJob bg-taste-match-fetch, -gpu, -speakers, -llm and apps/Deployment bg-taste-match-shell, all on acer-laptop"
@@ -643,6 +658,7 @@
   what: "Cat camera job from the Cat-Camera repo: cat-flash (flash of the day video). The feeding monitor cat-monitor was removed on 2026-11-24."
   kind: scheduled-job
   system: cats
+  owner: cats-mail
   lifecycle: production
   depends_on: [frigate]
   runs: "k8s apps/CronJob cat-flash on acer-laptop; PC Task Scheduler copy CatCameraFeedingMonitor (disabled)"
@@ -700,6 +716,7 @@
   what: "Every morning: how long Simba and Nala ate yesterday (a rough estimate from the camera), then an email to the owner with that and the flash of the day attached."
   kind: scheduled-job
   system: cats
+  owner: cats-mail
   lifecycle: production
   depends_on: [frigate, cat-camera-jobs]
   runs: "k8s tools/CronJob cat-mail on acer-laptop (in tools for the Secret alert-smtp)"
@@ -735,6 +752,7 @@
   what: "Every night at 22:02: every visit to the bowls from 22:00 the day before to 22:00 on video, emailed to the owner sped up to fit, and at real speed on the cat cam site."
   kind: scheduled-job
   system: cats
+  owner: cats-mail
   lifecycle: production
   depends_on: [frigate, cat-mail]
   runs: "k8s tools/CronJob cat-feeding on acer-laptop (in tools for the Secret alert-smtp)"
@@ -770,6 +788,7 @@
   what: Light monitoring with history and alerts per machine (hub + one agent per node).
   kind: tool
   system: monitoring
+  owner: platform
   lifecycle: production
   depends_on: []
   runs: >-
@@ -804,6 +823,7 @@
   what: Checks each site every minute and emails when one is down; status page `homelab` feeds Homepage.
   kind: tool
   system: monitoring
+  owner: platform
   lifecycle: production
   depends_on: []
   runs: k8s tools/Deployment uptime-kuma (no nodeSelector, on moudimash99)
@@ -835,6 +855,7 @@
   what: "lab.machaka.net: the menu, one tile per entry in this file, grouped by system, with live numbers."
   kind: tool
   system: lab
+  owner: platform
   lifecycle: production
   depends_on: [lab-sites, uptime-kuma, prometheus]
   runs: k8s tools/Deployment homepage (no nodeSelector, on moudimash99)
@@ -865,6 +886,7 @@
   what: Collects metrics every 30 s, keeps 15 days (max 4 GB), evaluates the alert rules; with kube-state-metrics.
   kind: monitoring
   system: monitoring
+  owner: platform
   lifecycle: production
   depends_on: [node-exporters, gpu-metrics, docker-monitoring, alertmanager]
   runs: "k8s monitoring/Deployment prometheus and monitoring/Deployment kube-state-metrics (no nodeSelector, on moudimash99)"
@@ -897,6 +919,7 @@
   what: Dashboards over Prometheus (Homelab folder made by dashboards/make.py, More detail from grafana.com).
   kind: monitoring
   system: monitoring
+  owner: platform
   lifecycle: production
   depends_on: [prometheus]
   runs: k8s monitoring/Deployment grafana (no nodeSelector, on moudimash99)
@@ -961,6 +984,7 @@
   what: Turns Prometheus alerts into plain-word emails through Gmail SMTP.
   kind: monitoring
   system: monitoring
+  owner: platform
   lifecycle: production
   depends_on: []
   runs: k8s tools/Deployment alertmanager (no nodeSelector, on moudimash99)
@@ -996,6 +1020,7 @@
   what: Machine metrics (node-exporter, port 9110) and per-program memory outside containers (process-exporter, 9256) on every node.
   kind: monitoring
   system: monitoring
+  owner: platform
   lifecycle: production
   depends_on: []
   runs: "k8s monitoring/DaemonSet node-exporter (hostNetwork) and monitoring/DaemonSet process-exporter, on both nodes"
@@ -1023,6 +1048,7 @@
   what: The Acer's GTX 1050 for Prometheus (nvidia_gpu_exporter) and per-process GPU use with the owning pod (gpu-procs).
   kind: monitoring
   system: monitoring
+  owner: platform
   lifecycle: production
   depends_on: []
   runs: "k8s monitoring/DaemonSet nvidia-gpu-exporter and monitoring/DaemonSet gpu-procs on acer-laptop (runtimeClass nvidia)"
@@ -1069,6 +1095,7 @@
   what: "Free Motion's numbers for Prometheus (applications by outcome, the live check, each pool build, daemon jobs, the dashboard agent, Gmail OVERQUOTA, writers and drivers that can work, applying paused for want of a writer, sign-outs, round progress emails lost, open agent-inbox items and the oldest's age, end-of-round steps that failed (off until their folder is mounted)), read from its files; the alerts and the Grafana page Free Motion use them."
   kind: monitoring
   system: free-motion
+  owner: free-motion
   lifecycle: production
   depends_on: [free-motion]
   runs: "k8s monitoring/Deployment fm-metrics on moudimash99"
@@ -1113,6 +1140,7 @@
   what: cAdvisor for the server's Docker containers (scraped by Prometheus) and the old Docker node-exporter (no longer read).
   kind: monitoring
   system: monitoring
+  owner: platform
   lifecycle: production
   depends_on: []
   runs: "docker on server (compose project `infra` from ~/Infra): cadvisor Up (healthy), node-exporter Up"
@@ -1143,6 +1171,7 @@
   what: "The way in from the internet: Cloudflare tunnel (cloudflared) to nginx, which sends names to Traefik or Docker."
   kind: cluster
   system: platform
+  owner: platform
   lifecycle: production
   depends_on: [k3s-system]
   runs: "docker on server (compose project `infra` from ~/Infra): cloudflared Up, nginx Up"
@@ -1172,6 +1201,7 @@
   what: "The k3s cluster itself: k3s server, Traefik ingress, CoreDNS, metrics-server, local-path storage, priority classes."
   kind: cluster
   system: platform
+  owner: platform
   lifecycle: production
   depends_on: []
   runs: >-
@@ -1214,6 +1244,7 @@
   what: The cluster's own image registry, so images reach every node without docker save/import.
   kind: cluster
   system: platform
+  owner: platform
   lifecycle: experimental
   depends_on: []
   runs: k8s kube-system/Deployment registry on moudimash99 (hostPort 5000)
@@ -1240,6 +1271,7 @@
   what: "GitOps: Flux applies k8s/cluster, k8s/tools, k8s/monitoring and k8s/apps from main on GitHub (user OK 2026-11-23, Infra#7)."
   kind: cluster
   system: platform
+  owner: platform
   lifecycle: production
   depends_on: []
   runs: "k8s flux-system/Deployment source-controller and kustomize-controller on moudimash99"
@@ -1266,6 +1298,7 @@
   what: "Nightly copies of the app data, each machine's onto the other (user 2026-11-23: the Acer's to the server and the server's to the Acer)."
   kind: scheduled-job
   system: platform
+  owner: platform
   lifecycle: production
   depends_on: [nfs-exports]
   runs: "k8s apps/CronJob backup-server on moudimash99 and apps/CronJob backup-acer on acer-laptop"
@@ -1306,6 +1339,7 @@
   what: NFS server on the server, sharing Free Motion's data and code with the Acer.
   kind: cluster
   system: platform
+  owner: platform
   lifecycle: production
   depends_on: []
   runs: "systemd nfs-server.service on the server (enabled)"
@@ -1334,6 +1368,7 @@
   what: Tailscale on the server; Free Motion's agents reach the hub at 100.111.127.103:8791 through it.
   kind: cluster
   system: platform
+  owner: platform
   lifecycle: production
   depends_on: []
   runs: "systemd tailscaled.service on the server (enabled, running); the PC also has Tailscale installed"
@@ -1366,6 +1401,7 @@
     2026-11-11) and Gemma (llm-gateway) about the unsure ones.
   kind: scheduled-job
   system: gmail
+  owner: cats-mail
   lifecycle: production
   depends_on: [mail-classifier, llm-gateway]
   runs: "k8s apps/CronJob email-remove on acer-laptop since 2026-11-20; the PC task \\GmailRejectionArchiver is disabled (moved)"
@@ -1406,6 +1442,7 @@
   what: Daily review email of the archiver's decisions (Email-remove daily_review.py, with ml/audit.py's model check).
   kind: pc-task
   system: gmail
+  owner: cats-mail
   lifecycle: production
   depends_on: [gmail-archiver]
   runs: "PC Task Scheduler \\GmailDailyReview (Ready): pythonw review_with_acer_files.py"
@@ -1444,6 +1481,7 @@
     review reads it too.
   kind: pc-task
   system: gmail
+  owner: secretary
   lifecycle: experimental
   depends_on: [gmail-daily-review]
   runs: >-
@@ -1484,6 +1522,7 @@
     review says what is new; this one says what is still needed.
   kind: scheduled-job
   system: gmail
+  owner: cats-mail
   lifecycle: experimental
   depends_on: [llm-gateway]
   runs: "k8s apps/Job from the suspended CronJob mail-open-review on acer-laptop, started by the page apps/Deployment mail-review-button on moudimash99"
@@ -1522,6 +1561,7 @@
   what: Upwork job scan four times a day (plus two finished keyword/search test tasks).
   kind: pc-task
   system: job-scrapers
+  owner: free-motion
   lifecycle: production
   depends_on: []
   runs: "PC Task Scheduler \\job-scrapers upwork round (Ready); \\job-scrapers keyword test and \\job-scrapers new search test (Disabled)"
