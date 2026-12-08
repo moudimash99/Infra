@@ -516,7 +516,7 @@
     branch: master (okkazeo-link-review merged into it on 2026-11-22)
     deployed: "both CronJobs: master bc48e82 (image 2026-12-06b, since 2026-12-06 ~05:10 Paris; the user's OK; 258 tests pass): each browser label has a daily allowance that adjusts itself. Before: 99858d9 (image 2026-12-06a, ~03:45): each game every second day, no sleeping out the night once every label is refused, a browser that fails to start hands over to the next label. Before: d9b4fc7 (image 2026-12-04a, since 2026-12-04; user: put it live; 236 tests pass). The night job gained the legacy-flag, BGG-thumbnail, BGG internet check, ad dating and Okkazeo matcher changes (#4, #7, #8) and the monthly review through fm-llm (#1)."
   deploy: "git archive master into a new ~/build/boardgamefinder-<date> on the server, docker build, docker save | ssh acer sudo k3s ctr -n k8s.io images import - (through the PC), set the tag in the manifest, apply."
-  check: "Each CronJob: last good run within 48 h (daily x 2); alerts BoardGameFinderMissed and BoardGameFinderFetchMissed fire at 26 h. The fetcher exits 1 (a failed Job, alert JobFailed) when Okkazeo refuses 5 pages in a row."
+  check: "The two daily CronJobs: last good run within 48 h (daily x 2); alerts BoardGameFinderMissed and BoardGameFinderFetchMissed fire at 26 h. The monthly review is suspended and has no alert yet: once live, its last good run within 32 days (it ends a try-later day as a success; a month it never gets through shows only as no review email). The fetcher exits 1 (a failed Job, alert JobFailed) when Okkazeo refuses 5 pages in a row."
   probes:
     - {k8s: apps/CronJob/boardgamefinder, max_age_h: 26}
     - {k8s: apps/CronJob/boardgamefinder-fetch, max_age_h: 26}
