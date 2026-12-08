@@ -1,0 +1,23 @@
+# Free Motion's PC worker hub (2026-12-08, user: "make the server accept api input based on work of PC. in a sense pc
+# is worker. and relays info back"). fm-agent's freemotion-night/worker-hub.mjs runs inside the fm-controller pod
+# (run.sh starts it when the PC lane is on) and listens on 8794; the Windows PC's worker (fm-agent/pc-worker) calls
+# it on the server's address at this NodePort. It hands out one job at a time on a lease and runs the sheet's own
+# commands for the job the PC holds, and nothing else.
+# externalTrafficPolicy Local keeps the caller's address, which the hub checks against its list (fm-data's
+# data/pc-worker.json, with the token; never in git). The controller runs on the server, so only the server's
+# address answers.
+apiVersion: v1
+kind: Service
+metadata:
+  name: fm-worker-hub
+  namespace: apps
+  labels: { app: fm-controller }
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local
+  selector: { app: fm-controller }
+  ports:
+    - name: hub
+      port: 8794
+      targetPort: 8794
+      nodePort: 30794
