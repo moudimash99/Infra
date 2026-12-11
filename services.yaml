@@ -1622,7 +1622,7 @@
     Coding/team/guard.py registered in ~/.claude/settings.json (PreToolUse).
   manifest: null
   image: null
-  schedule: "stand-up daily 08:41, which messages (wakes) each owner that has a new request; docs and tech lead Sundays 10:37 and 11:43 (the app adds up to ~15 min)"
+  schedule: "stand-up daily 08:41, which messages (wakes) each owner that has a new request or a newly broken service, plus one developer a day in turn for a manual check; docs and tech lead Sundays 10:37 and 11:43 (the app adds up to ~15 min)"
   url: null
   data:
     - "Coding/team/: README (rules), direction.md, notes/<role>.md, standup/<date>.md, todo.md, guard.log (not in git: private)"
