@@ -1,9 +1,9 @@
 # couch.machaka.net: Couch Games, board games with the TV as the table and phones as the hands (plain Node, no packages).
-# Public without a Cloudflare login on purpose (user, 2026-12-12): opening a table needs an 8-digit password, joining
-# one needs the four letters on the TV. The app limits wrong tries of both.
+# Public without a Cloudflare login on purpose (user, 2026-12-12): the whole site is behind one 8-digit password; joining
+# a table then needs the four letters on the TV. The app limits wrong tries of both.
 # Image: built on the server from the couch-games repo by its scripts/deploy.sh, tag = commit (pull Never).
 # Secret couch-games-env: PASSWORD_HASH, set by `node scripts/password.js` in that repo. Without it the site runs but
-# nobody can open a table.
+# nobody gets past the password page.
 # Server only: no toleration for the Acer, whose memory is booked full. Uses ~60 MB.
 apiVersion: apps/v1
 kind: Deployment
@@ -25,7 +25,7 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
       containers:
         - name: couch-games
-          image: docker.io/library/couch-games:4572cf7
+          image: docker.io/library/couch-games:edf49af
           imagePullPolicy: Never
           env:
             - { name: PUBLIC_URL, value: "https://couch.machaka.net" }
