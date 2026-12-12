@@ -25,7 +25,7 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
       containers:
         - name: couch-games
-          image: docker.io/library/couch-games:5035b8b
+          image: docker.io/library/couch-games:20fbbf6
           imagePullPolicy: Never
           env:
             - { name: PUBLIC_URL, value: "https://couch.machaka.net" }
