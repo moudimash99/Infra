@@ -1,0 +1,81 @@
+# couch.machaka.net: Couch Games, board games with the TV as the table and phones as the hands (plain Node, no packages).
+# Public without a Cloudflare login on purpose (user, 2026-12-12): opening a table needs an 8-digit password, joining
+# one needs the four letters on the TV. The app limits wrong tries of both.
+# Image: built on the server from the couch-games repo by its scripts/deploy.sh, tag = commit (pull Never).
+# Secret couch-games-env: PASSWORD_HASH, set by `node scripts/password.js` in that repo. Without it the site runs but
+# nobody can open a table.
+# Server only: no toleration for the Acer, whose memory is booked full. Uses ~60 MB.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: couch-games
+  namespace: apps
+  labels: { app: couch-games }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }  # games are saved in files and live in memory: never two copies at once
+  selector:
+    matchLabels: { app: couch-games }
+  template:
+    metadata:
+      labels: { app: couch-games }
+    spec:
+      priorityClassName: homelab-critical
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
+      containers:
+        - name: couch-games
+          image: docker.io/library/couch-games:5035b8b
+          imagePullPolicy: Never
+          env:
+            - { name: PUBLIC_URL, value: "https://couch.machaka.net" }
+            - { name: NODE_OPTIONS, value: "--max-old-space-size=96" }
+          envFrom:
+            - secretRef: { name: couch-games-env, optional: true }
+          ports:
+            - { name: http, containerPort: 8095 }
+          volumeMounts:
+            - { name: rooms, mountPath: /data }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 10m, memory: 64Mi }
+            limits: { memory: 192Mi }
+      volumes:
+        - name: rooms
+          hostPath: { path: /srv/apps/couch-games, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: couch-games
+  namespace: apps
+spec:
+  selector: { app: couch-games }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: couch-games
+  namespace: apps
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: couch.machaka.net
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: couch-games, port: { name: http } }

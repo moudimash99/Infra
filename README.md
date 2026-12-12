@@ -383,6 +383,7 @@ Not in this repo. Made on the server with `sudo k3s kubectl create secret ...`:
 | apps/boardxplorer-env | `~/BoardXplorer/.env` (quotes stripped) |
 | apps/unmatched-env | `~/unmatched_matcher/.env` |
 | apps/website-env | `~/Personal-Website/.env` |
+| apps/couch-games-env | PASSWORD_HASH, made by `node scripts/password.js` in couch-games on the PC (asks for the password, stores its hash) |
 | apps/freemotion-hub | `~/freemotion-hub/.env`: AGENT_KEYS, CF_TEAM, CF_AUD, ALLOWED_EMAILS |
 | tools/beszel-agent | KEY: the Beszel hub's public key (from `id_ed25519` in its volume) |
 | tools/tool-logins | passwords of Beszel, Uptime Kuma |

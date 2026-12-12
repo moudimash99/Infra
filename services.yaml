@@ -195,6 +195,41 @@
     description: Fighter matcher, guides and tournaments
     ping: http://unmatched.apps.svc
 
+- name: couch-games
+  what: "Couch Games: board games with the TV as the table and each phone as a hand (Concordia, Two in the Cockpit). Plain Node, no packages."
+  kind: web-app
+  system: board-games
+  owner: games-web
+  lifecycle: experimental
+  depends_on: []
+  runs: k8s apps/Deployment couch-games on moudimash99 (server)
+  manifest: Infra/k8s/apps/couch-games/couch-games.yaml
+  image: "couch-games, built on the server by the repo's scripts/deploy.sh, tag = commit (pull Never)"
+  schedule: null
+  url: "https://couch.machaka.net (no Cloudflare login on purpose: opening a table needs an 8-digit password, joining one the code on the TV; user, 2026-12-12)"
+  data:
+    - "hostPath /srv/apps/couch-games on the server (one JSON file per room, deleted after 7 unused days; no backup needed)"
+    - "Secret apps/couch-games-env (PASSWORD_HASH, a hash of the password; made by scripts/password.js in the repo)"
+  code:
+    repo: C:\Users\Moudimash99\Documents\Coding\couch-games (only on this PC, not on GitHub yet)
+    branch: main
+  deploy: >-
+    From the PC, Git Bash: scripts/deploy.sh sends the last commit to the server over ssh (git archive), builds it there
+    in ~/build/couch-games and loads the image into k3s. Then set the tag in couch-games.yaml, kubectl apply, commit and
+    push Infra. Password: `node scripts/password.js` (asks for 8 digits, stores their hash, restarts the site).
+  check: "Readiness/liveness GET /healthz on :8095; https://couch.machaka.net/healthz answers 200"
+  probes:
+    - {k8s: apps/Deployment/couch-games}
+    - {http: "https://couch.machaka.net/healthz", expect: [200]}
+  notes:
+    - "Without the Secret the site runs but nobody can open a table. A restart keeps the games: they are saved after every move."
+    - "Phones and TV get updates as server-sent events with a heartbeat; nginx's catch-all does not pass WebSockets."
+  menu:
+    title: Couch Games
+    icon: mdi-sofa
+    description: Board games on the TV, phones as hands
+    ping: http://couch-games.apps.svc
+
 - name: frigate
   what: Frigate NVR for the living-room camera (recordings; detection on the Intel GPU with the cats' own model, Simba/Nala).
   kind: web-app

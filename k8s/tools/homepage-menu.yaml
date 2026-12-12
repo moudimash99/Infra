@@ -63,6 +63,14 @@ data:
               query: time() - kube_cronjob_status_last_successful_time{namespace="apps",cronjob="unmatched-restart"}
               format:
                 type: duration
+      - Couch Games:
+          href: https://couch.machaka.net
+          description: Board games on the TV, phones as hands
+          icon: mdi-sofa
+          namespace: apps
+          app: couch-games
+          podSelector: app=couch-games
+          siteMonitor: http://couch-games.apps.svc
       - Spirit Island:
           href: https://spirit.machaka.net
           description: Planner for 1 to 6 players
@@ -454,6 +462,12 @@ data:
        "what": "Unmatched fighter matcher, strategy guides and tournaments (Flask + gunicorn)",
        "url": "https://unmatched.machaka.net"
       },
+      "couch-games": {
+       "group": "Board games",
+       "title": "Couch Games",
+       "what": "Couch Games: board games with the TV as the table and each phone as a hand (Concordia, Two in the Cockpit)",
+       "url": "https://couch.machaka.net"
+      },
       "frigate": {
        "group": "Cats",
        "title": "Frigate",
@@ -682,6 +696,9 @@ data:
        "service": "unmatched",
        "max_age_h": 170
       },
+      "apps/Deployment/couch-games": {
+       "service": "couch-games"
+      },
       "apps/Deployment/frigate": {
        "service": "frigate"
       },
@@ -888,6 +905,7 @@ data:
       "cat-monitor": "Nightly GPU cat detection",
       "cat-weight": "Cat weight site",
       "coredns": "k3s: name lookups inside the cluster",
+      "couch-games": "Couch Games: board games with the TV as the table and each phone as a hand (Concordia, Two in the Cockpit)",
       "email-remove": "Gmail archiver, every 3 minutes",
       "fm-browser-acer": "Free Motion job-application automation (controller daemon, one browser per lane, the ChatGPT/Gemini website writer)",
       "fm-browser-acer-0": "Free Motion browser, lane 1",
