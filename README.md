@@ -130,7 +130,7 @@ kubectl apply -f k8s/tools/
 kubectl apply -k k8s/monitoring/ --server-side   # --server-side: the dashboards are too big otherwise
 ```
 
-What is off on purpose (the GPU jobs, fm-controller's website writers with `WEB_LLM_OFF`) is off in its manifest too.
+What is off on purpose (Taste Match, BoardGameFinder's monthly review) is off in its manifest too.
 
 `k8s/cluster/traefik-config.yaml` makes Traefik keep the X-Forwarded-For / X-Real-IP /
 X-Forwarded-Proto that nginx sets; without it every visitor looks like 10.42.0.1 to the apps.
@@ -142,6 +142,7 @@ X-Forwarded-Proto that nginx sets; without it every visitor looks like 10.42.0.1
 | cat-weight | cat.machaka.net | Acer | `/srv/apps/cat-weight` |
 | boardxplorer | boardxplorer.machaka.net | Acer | `/srv/apps/boardxplorer` |
 | unmatched | unmatched.machaka.net | Acer | `/srv/apps/unmatched` |
+| couch-games | couch.machaka.net (no Cloudflare login on purpose: the site asks for its own password) | server | `/srv/apps/couch-games` |
 | website | machaka.net, mohammad.machaka.net | server | `~/Personal-Website/tracking-data` |
 | frigate | http://192.168.1.93:5000 (home network only) | Acer | `/srv/apps/frigate/config`, `/var/lib/frigate/media` |
 | freemotion-hub | freemotion.machaka.net; agents on port 8791 of the server (hostPort, over Tailscale) | server | `/srv/apps/freemotion-hub` |
@@ -179,9 +180,11 @@ of the code and data stopped updating that day.
 
 | Job | Schedule | Runs on | Data (hostPath) |
 |---|---|---|---|
-| boardgamefinder | daily 05:00 Paris (07:00 until 2026-11-20) | Acer | `/srv/apps/boardgamefinder/{data,Log}` |
+| boardgamefinder-fetch | from 10:00 to 04:00 Paris, one Okkazeo page at a time | Acer | `/srv/apps/boardgamefinder/{data,Log}` |
+| boardgamefinder | daily 04:30 Paris: reads the saved pages, prices, emails the deals | Acer | the same |
+| boardgamefinder-monthly-review | 06:30 Paris on the 1st to 10th, **suspended** (not live yet) | Acer | the same |
 | cat-flash | 00:20 and 19:20 Paris, ~4 min, CPU | Acer | `/srv/apps/cat-monitor/flash`; reads `/var/lib/frigate/media/recordings` |
-| bg-taste-match-fetch / -gpu / -llm | every 2 h / hourly, **paused on purpose** (GPU heat) / hourly 20:45-08:45 | Acer | `/srv/apps/bg-taste-match` (code + data), audio in `/var/lib/bg-taste-match/audio` (1 TB disk) |
+| bg-taste-match-fetch / -gpu / -speakers / -llm | every 2 h / hourly / hourly / hourly 20:45-08:45; **all four paused since 2026-12-08** (the Acer was short of memory) | Acer | `/srv/apps/bg-taste-match` (code + data), audio in `/var/lib/bg-taste-match/audio` (1 TB disk) |
 | email-remove (the Gmail archiver) | every 3 min (moved from the PC on 2026-11-20) | Acer | `/srv/apps/email-remove` (code + private data, mode 700); Secret `email-remove` |
 
 **Memory on the Acer** (6.3 GiB of bookings for pods since 2026-11-24, was 6.6: the hard eviction threshold comes
@@ -213,11 +216,13 @@ out of it): two separate questions.
   the 6 GB, e.g. 805 MiB per Free Motion browser, ~100 MiB for a 128 Mi pod; a container gets it when it is created),
   and **the classifier asleep at night when idle** (`mail-classifier-waker`, 23:00-07:00, in
   `Email-remove/ml/service/mail-classifier.yaml`), which frees its 0.7-1.1 GiB for the night jobs and Free Motion.
-- Whisper (`bg-taste-match-gpu`) runs hourly since 2026-11-23 with a heat guard inside the job (`heat_guard.py` in
-  that repo: pause at GPU 80 C / CPU 90 C, hard stop at 85 / 95, stop if unreadable), a 64 Mi booking and a 2 Gi
-  limit, so it uses spare memory and is killed first. Speaker separation and the cat monitor stay off.
+- Whisper (`bg-taste-match-gpu`, paused since 2026-12-08) has a heat guard inside the job (`heat_guard.py` in
+  that repo: pause at GPU 87 C / CPU 90 C, hard stop at 93 / 95, stop if unreadable), a 64 Mi booking and a 2 Gi
+  limit, so it uses spare memory and is killed first. Speaker separation is a job of its own, `bg-taste-match-speakers`,
+  with the same guard and booking and a 3 Gi limit (also paused). The cat monitor was removed on 2026-11-24.
 
-bg-taste-match also has an idle `bg-taste-match-shell` pod with the same mounts, for stages run by hand
+bg-taste-match also has an idle `bg-taste-match-shell` pod with the same mounts (0 copies while Taste Match is
+paused), for stages run by hand
 (`kubectl -n apps exec deploy/bg-taste-match-shell -- python score.py <user>`). Its image holds only the environment:
 the code is sent with `deploy/push_code.sh` in that repo, which never touches the live `bgtaste.db`.
 
@@ -226,9 +231,10 @@ the code is sent with `deploy/push_code.sh` in that repo, which never touches th
 `POST /v1/ask` takes JSON `{"model", "prompt", "system"?, "project", "purpose"}` and answers `{"text", "model"}` (plus
 `seconds` and token counts). 503 means no model is free or signed in now (callers treat it as "out of usage" and try
 later). Models: `gemma` (the default), `gemini-pro`, `gemini-flash` and any Gemini API model by name, through the key in
-fm-data's `.env`; `claude-haiku` and `claude-sonnet` through `claude -p` (tools off) once `GATEWAY_CLAUDE_DIR` names a
-login. Every call is one usage event (`/srv/apps/freemotion/home/.fm-llm/spool`). Until fm-data is on the server (Free
-Motion's cut-over) it has no key, so it answers 503 to everything, as before for the callers.
+fm-data's `.env`; `claude-haiku` and `claude-sonnet` through `claude -p` (tools off) on the Claude login
+`GATEWAY_CLAUDE_DIR` names; `claude-haiku-api`, `claude-sonnet-api` and `claude-opus-api` on the Anthropic API credit,
+for Free Motion only (other projects get 403), 503 once the credit is spent or over. `GET /healthz` lists them. Every
+call is one usage event (`/srv/apps/freemotion/home/.fm-llm/spool`).
 
 All moved from Docker on 2026-10-24; the first three moved to the Acer on 2026-11-02. Their old data
 folders on the server (`~/Cat-Weight/data`, `~/BoardXplorer/data`, `~/unmatched_matcher/data`) stopped
@@ -279,7 +285,7 @@ database, not in this repo:
 - Beszel, for every machine: down for 2 min; CPU or memory above 90% for 10 min; disk above 85%.
   Settings → Notifications in Beszel to change them. On the Acer its agent is the NVIDIA variant, so Beszel
   also shows the GTX 1050's load, memory, temperature and power.
-- Prometheus (since 2026-11-10): 53 rules in `k8s/monitoring/alert-rules.yml`, sent by Alertmanager. Its config
+- Prometheus (since 2026-11-10): 60 rules in `k8s/monitoring/alert-rules.yml`, sent by Alertmanager. Its config
   is in the repo, but the addresses aren't: an init container copies `user` and `to` from the Secret into it.
   Critical alerts repeat every 3 hours while they last, warnings every 12, and each one mails again once resolved.
   The rules cover what Beszel can't see:
@@ -347,9 +353,9 @@ phone first, so each reads top to bottom as answers, details in collapsed rows, 
   against a usual day, the share of tries failing, live-check crashes, jobs in the last list, drivers free to apply, the
   dashboard agent's last report; then each of those over 7 days against the line its alert uses.
 - **PC jobs**: the Windows PC's scheduled tasks and its jobs' numbers (archived today, FreeMotion, Upwork), from the
-  reports `lab/pc-report/report.ps1` sends to the lab every 10 minutes (set up with `lab/pc-report/install.ps1`; not
-  installed on the PC as of 2026-11-20, and its archiver numbers read the PC's archiver.log, which stopped growing when
-  the archiver moved to the Acer).
+  reports `lab/pc-report/report.ps1` sends to the lab every 10 minutes (scheduled task `lab-report`, set up with
+  `lab/pc-report/install.ps1`, running since 2026-11-23). They leave out what no longer runs on the PC: the archiver
+  (on the Acer), Free Motion (on the server) and disabled tasks.
 
 `gpu-procs.yaml` is the per-process GPU collector: `nvidia-smi` per process plus each process's cgroup, which names
 its pod (`gpu_process_memory_bytes`, `gpu_process_sm_percent`; join `pod_uid` to `kube_pod_info`'s `uid`).
@@ -418,12 +424,12 @@ in `~/homelab-backup/2026-11-02/` on the PC, and `/srv/backups/git-branches` on 
 branches deleted on 2026-11-22; the user: keep about a month, delete after 2026-12-24). The other one-off copies in
 `/srv/backups` were deleted on 2026-11-24.
 
-**Free Motion's records** (once branch `fm-records-backup` is merged): `backup-server` also packs the record files of
+**Free Motion's records** (since 2026-12-02): `backup-server` also packs the record files of
 `/srv/apps/freemotion/fm-data` (the never-apply-twice ledger, the tracker, the status log, the other `.tsv`, `.json`,
 `.jsonl` and `.md` files directly in `data/`, `data/lessons-weekly/` and `config/`; about 5 MB packed) into
 `freemotion-records.tar.gz` in the night's folder, with a manifest `freemotion-records.json`. Only `data/` and
 `config/` are mounted, so `.env` never is; the site logins, the posting texts, `output/`, the screenshots and the
 browser profiles are never copied. `backup-acer` checks the copy on the Acer against the manifest and writes a stamp
 that node-exporter reads (its textfile folder `/var/lib/node-exporter/textfile` on each machine); alert
-`FreeMotionRecordsNotCopied` fires 26 h after the last checked copy. Until then the records left the server only in the
-hand-made git snapshots of `fm-data`, which stay the only copy outside the house.
+`FreeMotionRecordsNotCopied` fires 26 h after the last checked copy. The only copy outside the
+house is still the hand-made git snapshots of `fm-data`.
