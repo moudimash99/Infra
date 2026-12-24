@@ -459,7 +459,7 @@ data:
       "unmatched": {
        "group": "Board games",
        "title": "Unmatched",
-       "what": "Unmatched fighter matcher, strategy guides and tournaments (Flask + gunicorn)",
+       "what": "Unmatched fighter matcher, strategy guides, tournaments and draft rooms for two players on their own phones (Flask + gunicorn)",
        "url": "https://unmatched.machaka.net"
       },
       "couch-games": {
