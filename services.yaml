@@ -424,8 +424,7 @@
   probes:
     - {k8s: apps/Deployment/llm-gateway}
     - {http: "http://192.168.1.116:8792/healthz", expect: [200]}
-  drift:
-    - "README and the manifest comment say it answers 503 to everything until fm-data is on the server; fm-data is on the server since the cut-over and /healthz answers ok with 5 models."
+  drift: []
   notes:
     - "Callers: BoardGameFinder (FM_LLM_URL), bg-taste-match shell, Email-remove gemma.py, ml/gemma_test.py; Free Motion's main score loop (gateway:claude-haiku, the Claude plan on account 1, since the night of 2026-11-27)."
     - "API lane since 2026-11-27 01:09 (fm-llm 0d98caf; user's yes to fm-pool#8): the Max plan's $100 API credit (granted 2026-11-26, ends 2026-11-28 23:31 Paris). Only GATEWAY_API_PROJECTS may use it (default free-motion; others get 403), 4 calls at a time, each checked against and counted in api-budget.json / api-ledger.jsonl (fm-llm lib/api-credit.mjs). This lane's share: $10 (margin $0.25) until 2026-11-28 22:31 UTC; the PC's batches (fm-llm lib/api-batch.mjs) hold the other $90 in the PC's own ~/.fm-llm. A spent share or the credit's end answers 503 limit, which the score loop takes as a used-up daily quota."

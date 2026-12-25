@@ -1,9 +1,9 @@
 # fm-llm's ask service (fm-llm/gateway/server.mjs, fm-llm#1): the one way the home's projects call a model.
 # BoardGameFinder, bg-taste-match and Email-remove call http://192.168.1.116:8792 (the contract in the README).
-#   POST /v1/ask {model?, prompt, system?, project, purpose} → {text, model, ...}; 503 = nothing free now; GET /healthz
-# Models: gemma (default), gemini-pro, gemini-flash, any Gemini API model, claude-haiku/-sonnet (once a Claude account is
-# set: GATEWAY_CLAUDE_DIR, a login in the drivers' home). The Gemini key is read from fm-data's .env when needed: until
-# fm-data is on the server (the cut-over), every ask answers 503, which the callers already treat as "try later".
+#   POST /v1/ask {model?, prompt, system?, project, purpose} → {text, model, ...}; 503 = nothing free now (callers
+#   treat it as "try later"); GET /healthz
+# Models: gemma (default), gemini-pro, gemini-flash, any Gemini API model, claude-haiku/-sonnet (Claude account set by
+# GATEWAY_CLAUDE_DIR, a login in the drivers' home). The Gemini key is read from fm-data's .env (on the server).
 # Home network only: hostPort 8792 on the server, and the server itself refuses anything outside the LAN, the pods
 # and Tailscale. Every call is a usage event in the drivers' home (.fm-llm/spool), next to Free Motion's.
 # Code: the fm-llm checkout in /srv/apps/freemotion/ws (git pull there, then restart this pod).
