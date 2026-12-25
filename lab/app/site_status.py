@@ -43,7 +43,7 @@ app.state.site = {**SITES["machines"], "name": "Homelab", "tagline": "Is everyth
 STATE_WORDS = {"bad": "Needs a look", "warn": "Watch", "ok": "Fine", "running": "Running", "paused": "Paused",
                "info": "Note", "unknown": "Not checked"}
 # Where an alert sends you: by the start of its rule's name (alert-rules.yml); a machine's alerts go to its page.
-ALERT_PAGES = [(("Job", "BoardGameFinder", "CatMonitor", "Backups", "BgTasteMatch"), "/jobs"),
+ALERT_PAGES = [(("Job", "BoardGameFinder", "Backups", "BgTasteMatch"), "/jobs"),
                (("GPU",), "/acer#gpu"),
                (("PodPending",), "/apps#gets-in"),
                (("Pod", "Container", "Deployment", "DaemonSet"), "/apps")]

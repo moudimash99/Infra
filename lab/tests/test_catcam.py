@@ -100,10 +100,9 @@ def offline(monkeypatch, flash_dir):
         cats.monitor: Reading(True, [{"block": "b", "start": now - 40000, "end": now - 36000, "window": 4000,
                                       "presence": {"Simba": 3900}, "suspicious": ["Simba"], "middle": now - 38000}], "", now),
         k8s.jobs: Reading(True, {"cronjobs": {
-            "cat-flash": {"name": "cat-flash", "schedule": "20 0,19 * * *", "suspended": False, "last_success": now - 9000},
-            "cat-monitor": {"name": "cat-monitor", "schedule": "16 3 * * *", "suspended": True, "last_success": now - 40000}},
-            "jobs": [{"name": "cat-monitor-1", "cronjob": "cat-monitor", "state": "ok", "start": now - 40000,
-                      "end": now - 36000}]}, "", now),
+            "cat-flash": {"name": "cat-flash", "schedule": "20 0,19 * * *", "suspended": False, "last_success": now - 9000}},
+            "jobs": [{"name": "cat-flash-1", "cronjob": "cat-flash", "state": "ok", "start": now - 9000,
+                      "end": now - 8800}]}, "", now),
     }
     for src, reading in readings.items():
         monkeypatch.setattr(src, "get", lambda *a, _r=reading: _r)
@@ -124,7 +123,7 @@ def test_pages(offline, flash_dir, tmp_path, monkeypatch):
                                                "2.5 min eating · 1 visit"],
              "/camera": ["Look back", "Hour by hour", "At the feeder", "An hour ago"],
              "/weight": ["Add a weigh-in", "Weigh-ins", "+0.64 kg"],
-             "/status": ["Feeding monitor", "Paused", "Every day at 00:20 and 19:20", "in view all along", "Online"]}
+             "/status": ["Feeding monitor runs, until 24 Nov", "Every day at 00:20 and 19:20", "in view all along", "Online"]}
     for path, words in pages.items():
         r = offline.get(path)
         assert r.status_code == 200, path
@@ -156,7 +155,7 @@ def test_feeding_video(offline, tmp_path, monkeypatch):
 def test_tile(offline):
     from app import summary
     out = summary.catcam()
-    assert out["flash"].endswith("2 moments, 10 s") and out["monitor"] == "paused" and out["weighed"].endswith("days ago")
+    assert out["flash"].endswith("2 moments, 10 s") and "monitor" not in out and out["weighed"].endswith("days ago")
 
 
 def test_food(tmp_path, monkeypatch, offline):

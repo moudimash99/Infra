@@ -4,14 +4,12 @@
 {% block head %}<link rel="stylesheet" href="/static/catcam.css?v={{ STATIC_V }}">{% endblock %}
 {% block main %}
 {{ page_head("Status", "The jobs behind this site, and whether the camera answers.") }}
-{% set flash_job, monitor_job = jobs %}
+{% set flash_job = jobs[0] %}
 {% set ev = events.data or [] %}
 
 <div class="kpis">
   {{ kpi("Last flash", (last_flash.built | ago) if last_flash and last_flash.built else "None yet",
          ("next " ~ (flash_job.next | clock)) if flash_job.next else ("paused" if flash_job.paused else ""), "film", href=R ~ "/flashes") }}
-  {{ kpi("Feeding monitor", "Paused" if monitor_job.paused else ("Running" if monitor_job.last and monitor_job.last.state == "running" else "On"),
-         ("last run " ~ (monitor_job.last.start | ago)) if monitor_job.last else "no run yet", "utensils") }}
   {{ kpi("Camera", "Online" if frigate.ok else "Offline", ("Frigate " ~ frigate.data.version) if frigate.ok and frigate.data else "Frigate doesn't answer", "camera", href=R ~ "/camera") }}
   {{ kpi("Cat detections", ev | length if events.ok else "-", "by Frigate in 14 days", "eye", href=R ~ "/camera") }}
 </div>
@@ -39,7 +37,7 @@
 
 <section class="section">
   {% set runs_m = monitor.data or [] %}
-  {{ section_head("Feeding monitor runs", count=runs_m | length if monitor.ok else None, sub="Without the tag on the bowl it can't measure feeding; it counts how long each cat is in view. The frame is from the middle of the run.") }}
+  {{ section_head("Feeding monitor runs, until 24 Nov", count=runs_m | length if monitor.ok else None, sub="The nightly monitor was removed on 24 Nov 2026: Frigate now spots the cats. Its last reports are kept here. The frame is from the middle of the run.") }}
   {{ unreadable(monitor, "the monitor's reports") }}
   {% if runs_m %}
   <div class="card flush"><div class="list">
@@ -57,12 +55,12 @@
     {% endfor %}
   </div></div>
   {% elif monitor.ok %}
-  <div class="card">{{ empty("No runs yet", "The monitor's reports appear here after its first night.", "utensils") }}</div>
+  <div class="card">{{ empty("No reports kept", "The feeding monitor was removed on 24 Nov 2026.", "utensils") }}</div>
   {% endif %}
 </section>
 
 <section class="section">
-  {{ section_head("Job runs", sub="The last 30 days, both jobs.") }}
+  {{ section_head("Job runs", sub="The last 30 days.") }}
   <div class="card flush">{{ runs_table(runs, 12) }}</div>
 </section>
 {% endblock %}

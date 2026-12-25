@@ -7,6 +7,7 @@ Reads Infra/services.yaml and checks each service's `probes` against what is rea
                                  that takes over 10 minutes is a WARN (no room on the Acer?)
   {k8s: ns/CronJob/name, max_age_h: N}   last good run within N hours, and no run stuck longer than that
   {k8s: ns/CronJob/name, paused_on_purpose: true}   expected to be suspended
+  {k8s: ns/Deployment/name, paused_on_purpose: true}   expected at 0 copies (more than 0 is a WARN)
   {nodes: all}                   every k3s node Ready
   {docker: name}                 container running in Docker on the server
   {systemd: unit}                unit active on the server
@@ -127,6 +128,9 @@ def probe_k8s(p, s):
             if mins > 10:
                 return "WARN", f"{name}: not ready for {int(mins)} min after a start (no room on the Acer?)", keys
             return "OK", f"{name}: starting (on demand)", keys
+        if p.get("paused_on_purpose"):
+            return (("OK", f"{name}: paused (on purpose)", keys) if want == 0 else
+                    ("WARN", f"{name}: RUNNING ({ready}/{want} ready), though it is meant to stay paused", keys))
         if want == 0:
             return "WARN", f"{name}: scaled to 0", keys
         return ("OK" if ready >= want else "FAIL"), f"{name}: {ready}/{want} ready", keys
@@ -258,6 +262,11 @@ def code_check(svc, s, keys):
     todo = [(p, how) for p in own] + [(p, "image") for lib in code.get("libs") or [] for p in repos(lib)]
     if not todo:
         return None
+    # Commits that change only README.md (e.g. its "Where it runs" section, scripts/readmes.py), .gitignore or
+    # .github/ (GitHub's workflows) don't count: none of them changes what is built or what runs.
+    code_only = ["--", ".", ":(exclude)README.md", ":(exclude).gitignore", ":(exclude).github"]
+    # Nor do files the service fetches itself at start-up (code.not_in_image, e.g. unmatched's weekly stats).
+    code_only += [f":(exclude){f}" for f in (code.get("not_in_image") or [])]
     notes = []
     for path, check in todo:
         label = os.path.basename(path) + ": " if len(todo) > 1 else ""
@@ -275,17 +284,14 @@ def code_check(svc, s, keys):
                               f"git -C '{remote}' rev-parse HEAD 2>/dev/null"])
             there, here = out.strip(), git(path, "rev-parse", "HEAD")
             if rc == 0 and there and there != here:
-                ahead = git(path, "rev-list", "--count", f"{there}..HEAD")
-                behind = git(path, "rev-list", "--count", f"HEAD..{there}")
-                notes.append(f"{label}runs {there[:7]}; the PC is {ahead or '?'} commit(s) ahead"
-                             + (f", {behind} behind" if behind not in ("", "0") else ""))
+                # Same rule as for images: commits that change only README.md, .gitignore or .github/ don't count.
+                ahead = git(path, "rev-list", "--count", f"{there}..HEAD", *code_only)
+                behind = git(path, "rev-list", "--count", f"HEAD..{there}", *code_only)
+                if ahead not in ("", "0") or behind not in ("", "0"):
+                    notes.append(f"{label}runs {there[:7]}; the PC is {ahead or '?'} commit(s) ahead"
+                                 + (f", {behind} behind" if behind not in ("", "0") else ""))
         elif check == "image":
             tags = {i.rsplit(":", 1)[-1] for i in images(keys, s)}
-            # Commits that change only README.md (e.g. its "Where it runs" section, scripts/readmes.py), .gitignore or
-            # .github/ (GitHub's workflows) don't count: none of them changes what is built.
-            code_only = ["--", ".", ":(exclude)README.md", ":(exclude).gitignore", ":(exclude).github"]
-            # Nor do files the service fetches itself at start-up (code.not_in_image, e.g. unmatched's weekly stats).
-            code_only += [f":(exclude){f}" for f in (code.get("not_in_image") or [])]
             for t in sorted(tags):
                 if re.fullmatch(r"[0-9a-f]{7,40}", t) and git(path, "cat-file", "-t", t) == "commit":
                     newer = git(path, "rev-list", "--count", f"{t}..HEAD", *code_only)

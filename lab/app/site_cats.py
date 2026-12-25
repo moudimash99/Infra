@@ -5,7 +5,7 @@
   /camera           the camera now, any moment of the last 14 days, an hour-by-hour day, Frigate's detections
   /food             eating time per cat, every visit to play: the last 24 h, 48 h, 3 and 7 days, and day by day
   /weight           each cat's weight, trend and weigh-ins
-  /status           the jobs behind the site (flash, feeding monitor), Frigate, the monitor's runs
+  /status           the job behind the site (flash), Frigate, the old feeding monitor's runs
 
 Media (Frigate is home-network only, so the lab fetches and serves it): /flash/<day>.mp4|jpg, /media/latest.jpg,
 /media/frame/<ts>.jpg, /media/clip/<start>-<end>.mp4, /media/event/<id>/thumbnail.jpg and clip.mp4.
@@ -37,9 +37,9 @@ app = site("catcam", [("/", "Today", "home"), ("/flashes", "Flashes", "film"), (
 FLASH = cats.FLASH
 DAY = cats.DAY
 JOBS = {"cat-flash": ("Flash of the day", "Looks through the day's recordings with the cats' own model and stitches "
-                                          "the moments with Simba or Nala into a short video."),
-        "cat-monitor": ("Feeding monitor", "Watches the bowl overnight and counts which cat is in view. Without the "
-                                           "tag on the bowl it can't measure feeding time.")}
+                                          "the moments with Simba or Nala into a short video.")}
+# The nightly feeding monitor (CronJob cat-monitor) was removed on 2026-11-24; its old reports stay in CATS_DIR and
+# are still listed on /status.
 
 
 def flashes(limit=14):
@@ -218,7 +218,7 @@ def weight(request: Request):
 @app.get("/status", response_class=HTMLResponse)
 def status(request: Request):
     last = cats.flashes(1)
-    jobs = [job_card("cat-flash"), job_card("cat-monitor")]
+    jobs = [job_card("cat-flash")]
     runs = sorted((r for j in jobs for r in j["runs"]), key=lambda r: r.get("start") or 0, reverse=True)
     return page(request, "catcam/status.html", jobs=jobs, runs=runs, last_flash=last[0] if last else None,
                 frigate=cats.frigate.get(), events=cats.events.get(), monitor=cats.monitor.get(),

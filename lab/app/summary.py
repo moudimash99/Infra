@@ -112,5 +112,4 @@ def catcam():
     if w.ok and w.data:      # a weigh-in's time of day doesn't matter: '16 days ago'
         days = int((time.time() - max(p[0] for pts in w.data.values() for p in pts)) // 86400)
         out["weighed"] = "today" if days < 1 else "yesterday" if days < 2 else f"{days} days ago"
-    out["monitor"] = _job_line("cat-monitor")
     return out
