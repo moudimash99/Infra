@@ -92,7 +92,7 @@ spec:
       priorityClassName: homelab-critical
       containers:
         - name: lab
-          image: docker.io/library/lab:2026-12-05-noportainer
+          image: docker.io/library/lab:2026-12-25-nocatmonitor
           imagePullPolicy: Never
           ports:
             - { name: http, containerPort: 8080 }

@@ -334,7 +334,7 @@
   code:
     repo: C:\Users\Moudimash99\Documents\Coding\Infra\lab
     branch: main
-    deployed: "a751c14 (tag 2026-12-05-noportainer, built by lab/build.sh from a clean lab/ at that commit: the Portainer link is gone from the tools list; before it, 7b7ec7a: Food hatches the hours the feeder was out of the camera's view; Infra/lab is a folder, not a repo of its own, so status.py does not compare it)"
+    deployed: "483b90c (tag 2026-12-25-nocatmonitor, built by lab/build.sh from a clean lab/ at that commit: the Cat cam page no longer asks for the removed cat-monitor job; before it, a751c14: the Portainer link is gone from the tools list; before that, 7b7ec7a: Food hatches the hours the feeder was out of the camera's view; Infra/lab is a folder, not a repo of its own, so status.py does not compare it)"
   deploy: "From the PC, Infra root: `LOAD=1 sh lab/build.sh TAG` (builds on the server, imports on the Acer through the PC; plain `sh lab/build.sh` pushes to the registry instead, for after Infra#16's switch), set the tag in lab.yaml, commit and push (Flux applies)."
   check: "Readiness/liveness GET /healthz on :8080; Prometheus scrapes :8081/metrics (pod annotations); Homepage Pipelines tiles read /api/summary/*"
   probes:
