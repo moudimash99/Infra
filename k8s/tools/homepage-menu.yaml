@@ -465,7 +465,7 @@ data:
       "couch-games": {
        "group": "Board games",
        "title": "Couch Games",
-       "what": "Couch Games: board games with the TV as the table and each phone as a hand (Concordia, Two in the Cockpit)",
+       "what": "Couch Games: board games (Concordia and about ten more) with the TV as the table and each phone as a hand",
        "url": "https://couch.machaka.net"
       },
       "frigate": {
@@ -905,7 +905,7 @@ data:
       "cat-monitor": "Nightly GPU cat detection",
       "cat-weight": "Cat weight site",
       "coredns": "k3s: name lookups inside the cluster",
-      "couch-games": "Couch Games: board games with the TV as the table and each phone as a hand (Concordia, Two in the Cockpit)",
+      "couch-games": "Couch Games: board games (Concordia and about ten more) with the TV as the table and each phone as a hand",
       "email-remove": "Gmail archiver, every 3 minutes",
       "fm-browser-acer": "Free Motion job-application automation (controller daemon, one browser per lane, the ChatGPT/Gemini website writer)",
       "fm-browser-acer-0": "Free Motion browser, lane 1",
