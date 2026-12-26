@@ -1276,6 +1276,7 @@
   drift:
     - "Live-only objects not in Infra/k8s: apps/Deployment+Service mail-classifier (manifest in Email-remove)."
   notes:
+    - "Dated: the k3s client certificates on the server and the PC's kubeconfig (user homelab) end 2027-10-24 15:42 UTC; serving and etcd ones 2027-11-01, kubelet ones (server and Acer) 2027-11-24; the CAs 2036. k3s renews them only when it starts within ~120 days of expiry: restart k3s on the server between 2027-07-01 and 2027-10-24 (Free Motion off, API away ~20 s), then copy the new client certificate and key from /etc/rancher/k3s/k3s.yaml into the PC's kubeconfig, or kubectl and status.py stop on 2027-10-24."
     - "2026-12-05 (user): Portainer retired (unused; its admin login was unknown). Deleted by hand: tools Deployment, Service, Ingress, ServiceAccount, the cluster-admin ClusterRoleBinding, Secret portainer-agent; the server's Docker agent stopped (docker compose down in ~/portainer-agent, compose file kept). Kept: PVC tools/portainer-data (k8s/tools/portainer.yaml now holds only it and the tools namespace). With it gone nothing used 192.168.1.135, so tools/old-address and k8s/cluster/old-address.yaml were deleted too (Infra#15). The Cloudflare Access application and the name portainer.machaka.net were left as they are. 2026-12-06 (user: delete the leftovers): PVC tools/portainer-data deleted (its last copies are in the nightly backups until they age out, 7 nights), its password taken out of tools/tool-logins, Secret tools/homepage-env deleted, Kuma monitor 7 deleted, ~/portainer-agent and the image portainer/agent:2.45.3 removed from the server; k8s/tools/portainer.yaml became namespace.yaml (the tools namespace only)."
     - "2026-11-22: main took in acer-jobs-and-alerts (fast-forward); the PC, GitHub and the server's ~/Infra are on main. The old branches (acer-jobs-and-alerts, homepage-alerts, k8s-homelab, move-to-wifi-ip) are fully merged and can be deleted. The server's ~/Infra keeps two stashes: that day's leftovers (superseded by main) and an older WIP on 9b5e1ae."
     - "Planned: Flux applies the cluster from main (moudimash99/Infra#7); its prerequisites are this file's 'manifest says X, live says Y' drift lines."
@@ -1434,6 +1435,7 @@
   drift: []
   notes:
     - "The llm-gateway also accepts Tailscale callers."
+    - "Dated: the Tailscale keys expire 2027-02-23 07:17 UTC (the other laptop), 2027-02-24 09:34 (the PC), 2027-02-24 09:36 (the server), 2027-05-01 18:32 (the Acer). Expired = the machine drops off Tailscale and Free Motion's agents lose the dashboard (100.111.127.103:8791). Fix: his 'Disable key expiry' in the Tailscale admin page (plan of 2026-12-25, step G), or `sudo tailscale up --force-reauth` before each date."
   menu:
     title: Tailscale
     icon: tailscale.png
