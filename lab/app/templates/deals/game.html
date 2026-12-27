@@ -45,7 +45,7 @@
   <div class="card flush">
   {% if g.listings %}
     <div class="list">{% for l in g.listings %}{{ p.listing_row(l, show_name=False, when=("listed " ~ deal_age(l.listed)) if l.listed else none) }}{% endfor %}</div>
-  {% else %}{{ empty("Nothing for sale", "No copy of this game is on Okkazeo right now. BoardGameFinder checks again tomorrow at 07:00.", "tag") }}{% endif %}
+  {% else %}{{ empty("Nothing for sale", "No copy of this game is on Okkazeo right now. BoardGameFinder checks again tomorrow at 04:30.", "tag") }}{% endif %}
   </div>
 </section>
 

@@ -15,7 +15,7 @@
                   sub="Biggest saving first, shipping included.") }}
   <div class="card flush">
   {% if not n.available %}
-    {{ empty("Starts with the next run", "BoardGameFinder now saves its valuation of every listing. From tomorrow's 07:00 run, new listings under their usual price show here.", "zap") }}
+    {{ empty("Starts with the next run", "BoardGameFinder now saves its valuation of every listing. From tomorrow's 04:30 run, new listings under their usual price show here.", "zap") }}
   {% elif n.cheap %}
     <div class="list">{% for l in n.cheap %}{{ p.listing_row(l, when="new " ~ (l.first_seen | ago)) }}{% endfor %}</div>
   {% else %}

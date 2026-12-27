@@ -8,7 +8,7 @@
 {% set b = best.data.deals if best.data else [] %}
 {% set f = fresh.data %}
 {% call page_head("Board game deals",
-     "Second-hand games on Okkazeo selling for less than they usually go for, shipping included. Checked every morning at 07:00.",
+     "Second-hand games on Okkazeo selling for less than they usually go for, shipping included. Checked every morning at 04:30.",
      eyebrow=("Okkazeo · checked " ~ (m.last_scrape | ago)) if m and m.last_scrape else "Okkazeo") %}{% endcall %}
 
 {% if health == "failed" %}{{ alert("The last check found no live listing at all: it probably failed part-way. These lists aren't current until the next good run.", "bad", "Last check failed") }}
@@ -29,7 +29,7 @@
   {{ unreadable(best, "the deals") }}
   {% if b %}
   <div class="dgrid">{% for d in b %}{{ p.deal_card(d, loop.first) }}{% endfor %}</div>
-  {% else %}<div class="card">{{ empty("No deals in the last run", "Nothing on Okkazeo was enough under its usual price to count. The next check is tomorrow at 07:00.", "tag") }}</div>{% endif %}
+  {% else %}<div class="card">{{ empty("No deals in the last run", "Nothing on Okkazeo was enough under its usual price to count. The next check is tomorrow at 04:30.", "tag") }}</div>{% endif %}
 </section>
 
 <div class="grid md-2 gap-lg section">
@@ -37,7 +37,7 @@
     {{ section_head("New today, under the usual price", R ~ "/new") }}
     <div class="card flush">
       {% if f and not f.available %}
-        {{ empty("Starts with the next run", "BoardGameFinder now saves its valuation of every listing. From tomorrow's 07:00 run, new listings under their usual price show here.", "zap") }}
+        {{ empty("Starts with the next run", "BoardGameFinder now saves its valuation of every listing. From tomorrow's 04:30 run, new listings under their usual price show here.", "zap") }}
       {% elif f and f.cheap %}
         <div class="list">{% for l in f.cheap[:4] %}{{ p.listing_row(l, when="new " ~ (l.first_seen | ago)) }}{% endfor %}</div>
         <div class="card-foot"><span class="muted">{{ f.total }} new listings in 24 hours</span><a href="{{ R }}/new">All new{{ icon("chevron-right") }}</a></div>
