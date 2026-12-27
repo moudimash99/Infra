@@ -110,7 +110,7 @@ The kubeconfig context on the PC is `homelab`.
   immediate effect) is fine: Flux then finds nothing to change.
 - **prune is off:** Flux never deletes. To remove something, delete it by hand and then commit the removal.
 - **Not touched by Flux** (annotation `kustomize.toolkit.fluxcd.io/reconcile: disabled`): `fm-controller`,
-  `fm-browser-acer` and `freemotion-hub`. A change to them restarts them, so they are applied by hand between rounds
+  `fm-browser-acer`, `fm-browser-server` and `freemotion-hub`. A change to them restarts them, so they are applied by hand between rounds
   (`burn.mjs off`, wait for "FM: DONE", apply, `burn.mjs on`); the dashboard deploys through `deploy.mjs`.
 - **Fields other tools set stay** (server-side apply): the replicas the wakers set, the restart time of the
   unmatched-restart CronJob. On the first Flux apply some Deployments restarted once, because Flux took over an old
@@ -127,8 +127,10 @@ By hand (the folders, as Flux applies them):
 kubectl apply -f k8s/cluster/
 kubectl apply -R -f k8s/apps/
 kubectl apply -f k8s/tools/
-kubectl apply -k k8s/monitoring/ --server-side   # --server-side: the dashboards are too big otherwise
 ```
+
+Leave `k8s/monitoring/` to Flux: a hand apply of it conflicts with Flux over the Prometheus config volume (seen
+2026-11-26). Push, then ask Flux to apply now (above).
 
 What is off on purpose (Taste Match, BoardGameFinder's monthly review) is off in its manifest too.
 
@@ -163,13 +165,16 @@ disabled and blocked by `%USERPROFILE%\.fm-moved.json`: never run both (two writ
   controller may connect. fm-data reaches them by NFS at the controller's own path (`/fm/fm-data`), so file names and
   uploads mean the same file on both sides. The server exports it to the Acer only (`/etc/exports`). Each pod's
   browser profile stays on its node, `/srv/apps/freemotion-browser/<pod>`.
+- `fm-browser-server` (server, since 2026-12-08): one more browser pod, the third lane, in the same manifest.
+- The PC worker (`fm-agent/pc-worker`, Windows boot task "Free Motion PC worker"): one more lane, on the PC, used when
+  fm-data's `config/pc-worker` says on.
 - `fm-webllm` (Acer): the ChatGPT and Gemini websites behind `fm-llm/lib/web-llm-serve.py` on :8933, for the
   controller's writers and bg-taste-match's night rating. **On demand since 2026-11-20:** callers use
   `http://fm-webllm:8933`, which is `fm-webllm-waker`, a 20 MB gatekeeper that starts the helper when a call or a
   `/health` comes in, holds the call until it answers (up to 5 min, else 503 = busy) and stops it after 30 min without
   calls, so its 1 GiB is free the rest of the time. Its log shows each start and stop.
 - The image (`images/fm`, both roles): Node 24, Python 3.13 with RenderCV 2.8 and Camoufox (browser 152.0.4-beta.31,
-  the one its disguise names), Chromium, claude, codex, copilot, agy, gh. Built on the server, about 6 GB; loaded into
+  the one its disguise names), Chromium, claude, codex, copilot, agy, gh. Built on the server, about 9 GB; loaded into
   each node with `docker save fm:<tag> | ssh <node> sudo k3s ctr images import -` until the registry is in use.
 - The registry (`k8s/cluster/registry.yaml`) runs but the nodes don't use it yet: each needs `registries.yaml` and a
   restart of k3s (server) or k3s-agent (Acer). Wiring them, and moving the lab first, is the runbook in
@@ -184,8 +189,13 @@ of the code and data stopped updating that day.
 | boardgamefinder | daily 04:30 Paris: reads the saved pages, prices, emails the deals | Acer | the same |
 | boardgamefinder-monthly-review | 06:30 Paris on the 1st to 10th, **suspended** (not live yet) | Acer | the same |
 | cat-flash | 00:20 and 19:20 Paris, ~4 min, CPU | Acer | `/srv/apps/cat-monitor/flash`; reads `/var/lib/frigate/media/recordings` |
+| cat-mail (namespace `tools`) | daily 07:30 Paris: emails yesterday's eating estimate and the flash of the day | Acer | `/srv/apps/cat-monitor/{eating,flash}`; reads the recordings |
+| cat-feeding (namespace `tools`) | daily 22:02 Paris: emails the day's visits to the bowls, on video | Acer | `/srv/apps/cat-monitor/eating`; reads the recordings |
 | bg-taste-match-fetch / -gpu / -speakers / -llm | every 2 h / hourly / hourly / hourly 20:45-08:45; **all four paused since 2026-12-08** (the Acer was short of memory) | Acer | `/srv/apps/bg-taste-match` (code + data), audio in `/var/lib/bg-taste-match/audio` (1 TB disk) |
-| email-remove (the Gmail archiver) | every 3 min (moved from the PC on 2026-11-20) | Acer | `/srv/apps/email-remove` (code + private data, mode 700); Secret `email-remove` |
+| email-remove (the Gmail archiver) | every 3 min (moved from the PC on 2026-11-20) | Acer | `/srv/apps/email-remove` (code + private data); Secret `email-remove` |
+| mail-open-review | only from the button on lab.machaka.net/mail-review; its CronJob is suspended on purpose | Acer | `/srv/apps/email-remove` |
+| unmatched-restart | Mondays 08:00 UTC: restarts the Unmatched site for the week's win rates | server | none |
+| backup-server / backup-acer | daily 02:40 / 03:20 Paris, see "Backups" | server / Acer | `/srv/backups/nightly` on the server, `/var/backups/nightly` on the Acer |
 
 **Memory on the Acer** (6.3 GiB of bookings for pods since 2026-11-24, was 6.6: the hard eviction threshold comes
 out of it): two separate questions.
@@ -273,7 +283,7 @@ Never `docker compose up` an app that runs in the cluster: two copies would writ
 | Beszel | beszel.machaka.net | owner's email | CPU, memory, disk, network and Docker containers per machine, with history. One agent per node |
 | Uptime Kuma | status.machaka.net | `admin` | Checks each site and tool every minute; its status page `homelab` feeds the home page |
 | Home page | lab.machaka.net | (Cloudflare only) | Homepage (`k8s/tools/homepage.yaml`): the menu, one tile per entry in `services.yaml`, grouped by system, made by `scripts/menu.py` into `k8s/tools/homepage-menu.yaml` (edit the entries' `menu:` blocks, run it, apply, restart Homepage). Job tiles show the time since the last good run; Taste Match, Deals and Cat cam read the lab's `/api/summary/*` |
-| Taste Match, Deals, Cat cam | tastematch., deals., catcam.machaka.net (login); tastematch-public., deals-public.machaka.net (no login: visitor and deal pages only) | (Cloudflare only) | A multi-page site per job on one design (`lab/`, `k8s/tools/lab.yaml`; `/_kit` on a development machine shows every piece): Taste Match (your closest reviewers, their games, videos, the pipeline); Deals (best Okkazeo deals now, new listings, price drops, bundles, every followed game's price history, run status); Cat cam (the flash of the day from CronJob `cat-flash`, live camera and look-back, weights, monitor status). Box art goes through the lab (`lab/app/images.py`). Each checks the Access token itself; a name not yet in the Access application signs in through lab.machaka.net's login (the bridge at lab.machaka.net/lab-sso, `lab/app/access.py`) |
+| Taste Match, Deals, Cat cam | tastematch., deals., catcam.machaka.net (login); tastematch-public., deals-public.machaka.net (no login: visitor and deal pages only) | (Cloudflare only) | A multi-page site per job on one design (`lab/`, `k8s/tools/lab.yaml`; `/_kit` on a development machine shows every piece): Taste Match (your closest reviewers, their games, videos, the pipeline); Deals (best Okkazeo deals now, new listings, price drops, bundles, every followed game's price history, run status); Cat cam (the flash of the day from CronJob `cat-flash`, live camera and look-back, food, weights, status). Box art goes through the lab (`lab/app/images.py`). Each checks the Access token itself; a name not yet in the Access application signs in through lab.machaka.net's login (the bridge at lab.machaka.net/lab-sso, `lab/app/access.py`) |
 | Alertmanager | `kubectl -n tools port-forward svc/alertmanager 9093:9093` | none | Emails Prometheus's alerts (`k8s/tools/alertmanager.yaml`); silence an alert in its page |
 
 **Alerts** go by email to the owner's Gmail (the `to` key of the Secret below), sent through Gmail SMTP with the same Gmail sender
@@ -302,8 +312,9 @@ database, not in this repo:
   - Free Motion (since 2026-11-26, from `fm-metrics`): the live check crashing, rounds getting almost no jobs while
     hundreds are kept, applications sent under 30% of a usual day, over 40% of tries failing (and twice the usual),
     no pool built in a day, the dashboard's agent silent 7.5 h, Gmail OVERQUOTA, a score loop's heap abort, a daemon
-    job failing 3 times in 24 h, and its own numbers broken, missing or frozen. "A usual day" is computed by
-    fm-metrics from Free Motion's files (the last 14 normal days), not learned by Prometheus;
+    job failing 3 times in 24 h, the daemon stalled, no writer or no driver able to work, a login signed out, progress
+    emails lost, an end-of-round step failing, the agent inbox piling up, and its own numbers broken, missing or
+    frozen. "A usual day" is computed by fm-metrics from Free Motion's files (the last 14 normal days), not learned by Prometheus;
   - itself: emails failing, broken rules, Prometheus unable to reach Alertmanager.
 
   Change a threshold in `alert-rules.yml`, check it with

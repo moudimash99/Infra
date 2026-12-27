@@ -1,7 +1,13 @@
 # The cluster's registry: build, push, commit the tag (Infra#16)
 
-Status 2026-12-08: **prepared on branch `claude/registry-prep`, not applied.** The registry runs, but no node is
-wired to it and nothing pulls from it. The steps below are for the owner, in this order.
+Status 2026-12-27: **step 1 is done (merged as 4403fd5); the rest is not.** The registry answers on
+`192.168.1.116:5000` and is empty, neither node has a `registries.yaml`, and nothing pulls from it. The steps below are
+for the owner, in this order.
+
+> **The lab has moved on since this was written.** Steps 3 and 5 and the held commit (33d079a, on the PC's local branch
+> `claude/registry-prep`) name `lab:2026-12-05-noportainer`. In steps 3 and 5 use the tag that `k8s/tools/lab.yaml` has
+> on `main` that day (`2026-12-25-nocatmonitor` on 2026-12-27). In step 6 don't merge that commit as it is: it would
+> conflict, or put the old lab back. Make the same change on `main` with the current tag.
 
 ## Runbook
 
