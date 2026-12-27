@@ -1468,7 +1468,7 @@
     repo: C:\Users\Moudimash99\Documents\Coding\Email-remove\Email-remove (repo github.com/moudimash99/Email-remove, private, rooted at Email-remove\, since 2026-11-22; the dated backups and staging folders beside it are from before git and gitignored)
     branch: main
     version_check: none (compare the .py files with the Acer's copy)
-    deployed: "2026-11-20 20:42: the PC's files, with the model_waits fix (archiver.py, shadow.py, test_model_waits.py) and the moved-guard in main.py; the Acer's 14 .py files match main on 2026-11-22"
+    deployed: "2026-11-20 20:42: the PC's files, with the model_waits fix (archiver.py, shadow.py, test_model_waits.py) and the moved-guard in main.py; the Acer's 14 .py files matched main on 2026-11-22. On 2026-12-25 (checksums) archiver.py, main.py, gemma.py, shadow.py, config.py, open_review.py and daily_review.py there were those of 22-24 Nov, six commits behind main 89c3f84 (e38ed6a, 196e8c6 safety fixes); redeploy waits for his yes"
   deploy: >-
     Stage and replay on the PC first (the user's policy), then copy only the changed .py files:
     scp <file>.py moudimash99@192.168.1.93:/srv/apps/email-remove/. Never copy state.json or the .jsonl files from the
