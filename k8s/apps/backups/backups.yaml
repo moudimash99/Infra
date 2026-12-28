@@ -213,7 +213,8 @@ data:
             first = 0 if good else 1   # without a good night yet, the oldest one stays too
             drop = rest[first:first - UNMARKED]
         else: drop = good[:-KEEP] + [d for d in rest if d < good[-KEEP] or d in rest[:-KEEP]]
-        for d in drop:
+        # A <day>.part is a copy of the server's night that was cut short (see pull below).
+        for d in drop + [d for d in os.listdir(folder) if d.endswith(".part")]:
             shutil.rmtree(os.path.join(folder, d), ignore_errors=True); print("pruned", folder, d)
 
     def make_room(folder):

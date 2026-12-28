@@ -276,3 +276,10 @@ def test_a_night_dated_in_the_future_is_left_out(box):
     for n in range(1, 10): assert box("server", n)[0] == 0 and box("acer", n)[0] == 0
     seven = [day(n) for n in range(3, 10)] + [day(1500)]
     assert good(server) == good(local) == good(box.root / "backup/acer") == seven
+
+
+def test_a_copy_cut_short_does_not_stay_on_the_acer(box):
+    local = box.root / "local/server"
+    make_db(local / f"{day(0)}.part" / "freemotion-hub/hub.db")
+    box("server", 1); assert box("acer", 1)[0] == 0
+    assert nights(local) == [day(1)]
