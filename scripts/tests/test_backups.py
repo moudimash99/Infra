@@ -1,6 +1,6 @@
 """The nightly backup script (k8s/apps/backups/backups.yaml), run whole on made-up folders:
 python -m pytest scripts/tests/test_backups.py"""
-import datetime, json, pathlib, re, sqlite3, subprocess, sys
+import datetime, json, pathlib, re, shutil, sqlite3, subprocess, sys
 
 import pytest
 import yaml
@@ -116,3 +116,34 @@ def test_a_broken_database_fails_the_night(box):
     raw = bytearray(db.read_bytes()); raw[8192:12288] = b"\xff" * 4096; db.write_bytes(raw)
     box("server", 1); assert box("acer", 1)[0] == 1
     assert good(box.root / "backup/acer") == [day(0)]
+
+
+STOPPED_APP = """import os, sqlite3, sys
+c = sqlite3.connect(sys.argv[1]); c.execute("pragma journal_mode=wal")
+c.execute("create table if not exists t (id integer primary key, k text, x text)")
+c.execute("create index if not exists i on t (k)")
+for i in range(int(sys.argv[2])):
+    c.execute("insert into t (k, x) values (?, ?)", (str(i * 7919 % 1009), "x" * (i * 31 % 900))); c.commit()
+    if i % 3 == 0: c.execute("delete from t where id = (select id from t order by k limit 1)"); c.commit()
+os.kill(os.getpid(), 9)   # like the hub, which never closes its database: the -wal stays behind
+"""
+
+
+def test_the_written_restore_works_over_a_stopped_app(box, tmp_path):
+    live = box.src / "freemotion-hub/hub.db"; live.unlink()
+    subprocess.run([sys.executable, "-c", STOPPED_APP, live, "1500"])
+    assert box("server", 0)[0] == 0
+    copy = box.root / "backup/server" / day(0) / "freemotion-hub/hub.db"
+    want = sqlite3.connect(f"file:{copy}?immutable=1", uri=True).execute("select count(*) from t").fetchone()
+    subprocess.run([sys.executable, "-c", STOPPED_APP, live, "900"])
+    left = [live.with_name(live.name + x) for x in ("-wal", "-shm")]
+    assert all(f.exists() for f in left)
+    root = MANIFEST.parents[3]
+    for f in (MANIFEST, root / "README.md", root / "services.yaml"):   # the three places that say how to restore
+        said = re.search(r"Restore: (?:stop|scale) the app.*?copy the file back", re.sub(r"\s*\n(?:# )?", " ", f.read_text(encoding="utf-8")))
+        assert said and "-wal" in said[0] and "-shm" in said[0], f.name
+    for f in left: f.unlink()
+    shutil.copyfile(copy, live)
+    c = sqlite3.connect(live)
+    assert c.execute("pragma integrity_check").fetchone() == ("ok",)
+    assert c.execute("select count(*) from t").fetchone() == want

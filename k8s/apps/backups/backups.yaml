@@ -24,8 +24,9 @@
 # Left out on purpose (big, or easy to make again): Frigate recordings, bg-taste-match audio and caches, Prometheus,
 # the registry, the session histories under /srv/apps/freemotion/home, the rest of fm-data (git snapshots by hand; the
 # big files the scan and the scoring make again, see FM_LEAVE) and all code (GitHub).
-# Restore: copy the file back while the app is stopped (scale it to 0), then start it. A test restore of cat-weight's
-# DB was run on 2026-11-23 (see services.yaml, backups). Free Motion's records: stop the burn and wait for "FM: DONE"
+# Restore: stop the app (scale it to 0), delete the old database's -wal and -shm files if they are there (hub.db-wal,
+# hub.db-shm, ...), copy the file back, then start the app. With the old -wal left there SQLite plays it over the
+# restored file and breaks it. A test restore of cat-weight's DB was run on 2026-11-23 (see services.yaml, backups). Free Motion's records: stop the burn and wait for "FM: DONE"
 # first, then untar the night's freemotion-records.tar.gz into /srv/apps/freemotion/fm-data (paths start at data/ and
 # config/); freemotion-records.json next to it lists each file's size and sha256.
 apiVersion: v1
