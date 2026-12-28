@@ -105,17 +105,24 @@ data:
         if not os.path.isdir(folder): return []
         return sorted(d for d in os.listdir(folder) if len(d) == 10 and d[4] == "-")
 
-    def is_good(night): return os.path.exists(f"{night}/{GOOD}")
+    def good_sizes(night):
+        # A night's good.json, or None: not there, or cut short by a power cut (then the night is not good).
+        try:
+            with open(f"{night}/{GOOD}") as f: return json.load(f)["copies"]
+        except (OSError, ValueError, KeyError, TypeError): return None
+
+    def is_good(night): return good_sizes(night) is not None
 
     def unmark(night):
         # Before a night is written (again): its old mark says nothing about the new copies.
-        if is_good(night): os.remove(f"{night}/{GOOD}")
+        if os.path.exists(f"{night}/{GOOD}"): os.remove(f"{night}/{GOOD}")
 
     def begin(night):
         # A night that is good already (the job's second try after something else failed, a run by hand) is left as it
         # is: written again, it would be lost if this run is cut short. To make it anew, delete its good.json first.
         os.makedirs(night, exist_ok=True)
         if is_good(night): kept.append(night); print("already good, left as it is:", night, flush=True)
+        else: unmark(night)
 
     def copy_size(path, check):
         # Bytes in one copy; with check, only if it can be read back, and 0 if nothing is in it. A database counts its pages in use, so rows
@@ -167,7 +174,7 @@ data:
             earlier = [d for d in nights_in(folder) if d < day]
             last = next((d for d in reversed(earlier) if is_good(f"{folder}/{d}")), None)
             if last:
-                with open(f"{folder}/{last}/{GOOD}") as f: before = json.load(f)["copies"]
+                before = good_sizes(f"{folder}/{last}")
                 fine = [i for i, was in before.items() if not was]   # taken as empty by hand before
             else:   # none marked yet: the oldest one's sizes, unchecked. Not the newest: that may be last night's bad one
                 last = earlier[0] if earlier else None
@@ -399,8 +406,9 @@ data:
                 if os.path.exists(dst): shutil.rmtree(dst)
                 os.rename(part, dst)
             def check_pulled():
-                if not is_good(f"/backup/server/{nights[-1]}"): raise RuntimeError("the server's night isn't marked good")
-                with open(f"/backup/server/{nights[-1]}/{GOOD}") as f: check_night("/local/server", nights[-1], json.load(f)["copies"])
+                sizes = good_sizes(f"/backup/server/{nights[-1]}")
+                if sizes is None: raise RuntimeError("the server's night isn't marked good")
+                check_night("/local/server", nights[-1], sizes)
                 secure(dst)
             if is_good(dst): print("already good, left as it is:", dst, flush=True)
             else: step(f"server night {nights[-1]} copied to the Acer", pull)

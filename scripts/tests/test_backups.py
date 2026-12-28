@@ -89,7 +89,7 @@ def test_unmarked_nights_stay_until_there_are_seven_good_ones(box):
         assert len(nights(old)) == n   # all still there
         box("server", n); assert box("acer", n)[0] == 0
     assert good(old) == nights(old) == [day(n) for n in range(10, 17)]   # older than the oldest good one: gone
-    (box.src / "apps/lab").mkdir(); box("acer", 17)
+    box("acer", 17)
     (box.src / "apps/boardxplorer/db.sqlite3").unlink(); box("acer", 18)
     assert len(good(old)) == 7 and nights(old) == good(old) + [day(18)]   # a newer one stays
 
@@ -256,3 +256,14 @@ def test_a_second_try_leaves_a_good_night_as_it_is(box):
     before = content(private / day(1)), content(local / day(1))
     assert box("server", 1)[0] == 0 and box("acer", 1)[0] == 0
     assert (content(private / day(1)), content(local / day(1))) == before
+
+
+@pytest.mark.parametrize("cut", ["", '{"day": "2026-01-02", "cop', "[]"])
+def test_a_good_json_cut_short_is_not_a_good_night(box, cut):
+    server = box.root / "backup/server"
+    for n in range(2): assert box("server", n)[0] == 0
+    (server / day(1) / "good.json").write_text(cut)
+    assert box("acer", 1)[1] == [f"server night {day(1)} checked on the Acer"]
+    for n in range(2, 5): assert box("server", n)[0] == 0   # compared with the good night before it
+    (server / day(4) / "good.json").write_text(cut); assert box("server", 4)[0] == 0   # tonight's own is made anew
+    assert [json.loads((server / day(n) / "good.json").read_text())["day"] for n in (0, 2, 3, 4)] == [day(n) for n in (0, 2, 3, 4)]
