@@ -103,7 +103,11 @@ data:
 
     def nights_in(folder):
         if not os.path.isdir(folder): return []
-        return sorted(d for d in os.listdir(folder) if len(d) == 10 and d[4] == "-")
+        nights = sorted(d for d in os.listdir(folder) if len(d) == 10 and d[4] == "-")
+        # Made while the clock was wrong: never the latest night, never counted, never deleted here.
+        for d in nights:
+            if d > DAY: print("dated after today, left out (delete it by hand):", f"{folder}/{d}", flush=True)
+        return [d for d in nights if d <= DAY]
 
     def good_sizes(night):
         # A night's good.json, or None: not there, or cut short by a power cut (then the night is not good).
@@ -396,7 +400,7 @@ data:
         step("Acer night checked", check_night, "/backup/acer", DAY)
         secure(out); prune("/backup/acer")
         # The server's latest night, onto the Acer's own disk.
-        nights = sorted(d for d in os.listdir("/backup/server") if len(d) == 10) if os.path.isdir("/backup/server") else []
+        nights = nights_in("/backup/server")
         if nights:
             dst = f"/local/server/{nights[-1]}"
             def pull():

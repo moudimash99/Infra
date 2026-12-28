@@ -267,3 +267,12 @@ def test_a_good_json_cut_short_is_not_a_good_night(box, cut):
     for n in range(2, 5): assert box("server", n)[0] == 0   # compared with the good night before it
     (server / day(4) / "good.json").write_text(cut); assert box("server", 4)[0] == 0   # tonight's own is made anew
     assert [json.loads((server / day(n) / "good.json").read_text())["day"] for n in (0, 2, 3, 4)] == [day(n) for n in (0, 2, 3, 4)]
+
+
+def test_a_night_dated_in_the_future_is_left_out(box):
+    server, local = box.root / "backup/server", box.root / "local/server"
+    box("server", 0); box("acer", 0)
+    box("server", 1500); box("acer", 1500)   # the clock was wrong for one night
+    for n in range(1, 10): assert box("server", n)[0] == 0 and box("acer", n)[0] == 0
+    seven = [day(n) for n in range(3, 10)] + [day(1500)]
+    assert good(server) == good(local) == good(box.root / "backup/acer") == seven
