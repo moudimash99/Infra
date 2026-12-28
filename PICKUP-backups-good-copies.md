@@ -12,7 +12,7 @@
 - **How to check:** `python -m pytest scripts/tests/test_backups.py` (about a minute). After the merge, by hand:
   `kubectl -n apps create job --from=cronjob/backup-server backup-check`, then its log; then the same for backup-acer.
 - **Expect:** nights from before the merge have no mark, so nothing is deleted for the first 7 good nights: up to twice
-  the disk space for that week (more if nights keep failing before then). Check free space on both machines first.
+  the disk space for that week, about 3 GB more on the server going by the sizes in `services.yaml` (more if nights keep failing before then). Check free space on both machines first.
 - **Something shrank or was retired on purpose:** `touch accept-change` in that place's folder
   (e.g. `/srv/backups/nightly/server/accept-change`); the next run takes it as intended, once.
 - **Next step:** look at how long the first real run takes. Reading every copy back is extra work, mostly over the

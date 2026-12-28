@@ -79,8 +79,8 @@ def test_nothing_is_deleted_before_seven_good_nights(box):
     old = box.root / "backup/acer"
     for n in range(10): make_db(old / day(n) / "cat-weight/cat_data.db")   # nights from before the marks
     for n in range(10, 17):
-        assert len(nights(old)) == n
-        assert box("acer", n)[1] == ["Acer night checked"] or n >= 10
+        assert len(nights(old)) == n   # all still there
+        box("server", n); assert box("acer", n)[0] == 0
     assert len(good(old)) == 7 and len(nights(old)) == 14
 
 

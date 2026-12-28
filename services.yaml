@@ -1361,7 +1361,7 @@
     - "Server: /srv/backups/nightly/server/<day> (hub.db, Free Motion's records (freemotion-records.tar.gz and its manifest freemotion-records.json), the personal site's tracking data, uptime-kuma, grafana, beszel; portainer until 2026-12-05) and /srv/backups/nightly/acer/<day> (from the Acer); /srv/backups/server-only/<day> (the driver logins only, the newest k3s snapshot and the token: not exported, not copied to the Acer)"
     - "Acer: /var/backups/nightly/server/<day> (the server's latest night)"
     - "The Acer's copies: cat-weight, boardxplorer, unmatched, Games.db, bgtaste.db, captions and speakers, lab.db, email-remove, frigate config and frigate.db, cat-monitor reports"
-    - "Folders 700, files 600, uid 1000; 7 nights kept in each place; ~51 MB (server, exported; Free Motion's records ~5 MB of it), ~17 MB (server only) and ~380 MB (Acer) a night"
+    - "Folders 700, files 600, uid 1000; the last 7 good nights kept in each place (good.json in the night's folder), nothing deleted before there are 7; ~51 MB (server, exported; Free Motion's records ~5 MB of it), ~17 MB (server only) and ~380 MB (Acer) a night"
     - "Stamps for alerts: /var/lib/node-exporter/textfile/backup-freemotion-records-server.prom (server) and backup-freemotion-records-acer.prom (Acer), 644, read by node-exporter (homelab_backup_newest_copy_timestamp_seconds)"
   code: { repo: none (the script is in the manifest), branch: null }
   deploy: "kubectl apply -f k8s/apps/backups/backups.yaml"
@@ -1371,7 +1371,7 @@
     - {k8s: apps/CronJob/backup-acer, max_age_h: 26}
   drift: []
   notes:
-    - "SQLite files are copied with SQLite's backup API (consistent while the app writes), then quick_check'ed. portainer.db was copied too until its PVC was deleted on 2026-12-06."
+    - "SQLite files are copied with SQLite's backup API (consistent while the app writes), then quick_check'ed. Every copy is then read back (integrity_check for databases) and its size compared with the last good night's; a night that fails is not marked good and fails the job. An intended shrink or a retired app: touch accept-change in that place's folder, used once. portainer.db was copied too until its PVC was deleted on 2026-12-06."
     - "Tested 2026-11-23: both jobs ran by hand with no failed item; cat-weight's copy, restored into a scratch folder on the server, passed integrity_check with the same 150 weights as live."
     - "Since 2026-11-24 backup-acer writes /srv/apps/bg-taste-match/backup-stamp.json (the time the captions + speakers copy started) after that copy succeeds; Taste Match's audio_prune.py deletes a video's audio only when its captions and speakers are older than that stamp (bg-taste-match#8)."
     - "Left out on purpose: Frigate recordings, bg-taste-match audio and caches, Prometheus, the registry, the session histories in /srv/apps/freemotion/home, the rest of fm-data (git snapshots, made by hand) and code (GitHub). Nothing leaves the house yet: an encrypted copy elsewhere is the user's call (Infra#10)."
