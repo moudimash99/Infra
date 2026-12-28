@@ -943,7 +943,7 @@
   data:
     - "PVC prometheus-data (local-path on the server)"
   code: { repo: Infra (k8s/monitoring), branch: main }
-  deploy: "kubectl apply -k k8s/monitoring/ --server-side (check rules with promtool first, see README)."
+  deploy: "Check rules with promtool first (see README), push to main; Flux applies k8s/monitoring (now: annotate gitrepository/infra reconcile.fluxcd.io/requestedAt). Never kubectl apply -k k8s/monitoring/ by hand: it conflicts with Flux over the Prometheus config volume (2026-11-26)."
   check: "GET /-/ready and /-/healthy; kube-state-metrics /readyz (:8081) and /livez"
   probes:
     - {k8s: monitoring/Deployment/prometheus}
@@ -977,12 +977,11 @@
     - "PVC grafana-data (local-path on the server); dashboards from generated ConfigMaps"
     - "Secret monitoring/grafana-admin"
   code: { repo: Infra (k8s/monitoring/dashboards/make.py), branch: main }
-  deploy: "Edit make.py, run it, kubectl apply -k k8s/monitoring/ --server-side."
+  deploy: "Edit make.py, run it, push to main; Flux applies k8s/monitoring (never apply it by hand, see prometheus)."
   check: "Readiness/liveness GET /api/health"
   probes:
     - {k8s: monitoring/Deployment/grafana}
-  drift:
-    - "The PC jobs dashboard has no data source: the PC's lab-report task is not installed (see lab-sites)."
+  drift: []
   notes:
     - "2026-11-21: dashboard Who gets in (/d/scheduling) added and applied; Grafana restarted (Recreate) for it."
   menu:
@@ -1077,7 +1076,7 @@
   data:
     - "hostPath / (read-only) and /run/udev on each node"
   code: { repo: Infra, branch: main }
-  deploy: "kubectl apply -k k8s/monitoring/ --server-side"
+  deploy: "Push to main; Flux applies k8s/monitoring (never apply it by hand, see prometheus)."
   check: "Both pods Ready; alerts NodeDown / TargetDown"
   probes:
     - {k8s: monitoring/DaemonSet/node-exporter}
@@ -1104,7 +1103,7 @@
   url: "pod :9835 and :9837 /metrics (scraped through pod annotations)"
   data: []
   code: { repo: Infra, branch: main }
-  deploy: "kubectl apply -k k8s/monitoring/ --server-side"
+  deploy: "Push to main; Flux applies k8s/monitoring (never apply it by hand, see prometheus)."
   check: "nvidia-gpu-exporter Ready (GET /metrics :9835); GPU 'no metrics' alert"
   probes:
     - {k8s: monitoring/DaemonSet/nvidia-gpu-exporter}
@@ -1264,7 +1263,7 @@
   code:
     repo: C:\Users\Moudimash99\Documents\Coding\Infra (github.com/moudimash99/Infra)
     branch: main
-  deploy: "From the PC: kubectl apply -f k8s/cluster/; apply -R -f k8s/apps/; apply -f k8s/tools/; apply -k k8s/monitoring/ --server-side."
+  deploy: "Push to main; Flux applies k8s/cluster, k8s/apps, k8s/tools and k8s/monitoring every 10 minutes (prune off; now: annotate gitrepository/infra reconcile.fluxcd.io/requestedAt). Never apply k8s/monitoring by hand (conflicts with Flux, 2026-11-26); the entries Flux leaves alone say so."
   check: "kubectl get nodes: both Ready; Traefik readiness GET /ping :8080"
   probes:
     - {nodes: all}
@@ -1400,7 +1399,7 @@
   data:
     - "/srv/apps/freemotion/fm-data to 192.168.1.93 (rw,sync)"
     - "/srv/apps/freemotion/ws to 192.168.1.93 (ro,sync)"
-    - "/srv/backups/nightly to 192.168.1.93 (rw,sync,all_squash,anonuid=1000,anongid=1000), since 2026-11-23, for backup-acer; once branch fm-records-backup is merged it also holds Free Motion's record files (no logins, no .env)"
+    - "/srv/backups/nightly to 192.168.1.93 (rw,sync,all_squash,anonuid=1000,anongid=1000), since 2026-11-23, for backup-acer; since 2026-12-02 (fbdc744) it also holds Free Motion's record files every night (no logins, no .env)"
   code: { repo: none, branch: null }
   deploy: "Edit /etc/exports on the server, exportfs -ra."
   check: "fm-browser-acer and fm-webllm pods start (they mount these); bg-taste-match-llm runs"
