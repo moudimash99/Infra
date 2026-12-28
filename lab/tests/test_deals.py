@@ -119,6 +119,70 @@ def test_new_before_scored_exists(bgf_dir):
     assert not day["available"] and day["cheap"] == [] and len(day["rest"]) == 4
 
 
+LINE = "Last 30 days: 12 deals mailed, median 1 day old when mailed, 5 of the 9 we could follow were gone within 3 days."
+
+
+def checked_files(folder):
+    """The two files as BoardGameFinder writes them with the Check column, and its digest with the scorecard line."""
+    base = "https://www.okkazeo.com/annonces/"
+    db = sqlite3.connect(folder / "Games.db")
+    db.execute("INSERT INTO Post (BG_ID, Link, Price, Is_Online, Ignore, Post_Date, First_Seen, Can_Ship) "
+               "VALUES (1, ?, 10, 0, 0, ?, ?, 1)", (base + "a-gone", paris(1), paris(1)))
+    db.commit()
+    db.close()
+    cols = ["Name", "Price", "Net", "Edge", "Baseline", "Sold_Comps", "Condition", "Language", "Bundle", "Ships", "Link",
+            "Post_Date", "BG_ID", "Check"]
+    # link, saving, days since posted, check: by saving, as deal_finder writes them
+    deals = [("a-gone", 22, 0, "checked"), ("a-old", 15, 40, "title only"), ("a-cheap", 12, 0, "not checked")]
+    scored = deals[1:] + [("a-tiny-saving", 9, 0, "rejected")]
+    for name, rows in (("deals.csv", deals), ("scored.csv", scored)):
+        with open(folder / "Output" / name, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(cols)
+            for link, net, days, check in rows:
+                w.writerow(["Ark", "20.00", net, net + 8, "40.00", 3, "etat_excellent", "VF", "", "yes", base + link,
+                            paris(24 * days)[:10], 1, check])
+    (folder / "Output" / "deals.html").write_text(
+        f'<p>Digest</p><div style="font-size: 13px;">{LINE}</div><b>BoardGameFinder</b>', encoding="utf-8")
+
+
+def names(listings):
+    return [x["link"].rsplit("/", 1)[1] for x in listings]
+
+
+def test_deals_checked_and_newest_first(bgf_dir):
+    """Still for sale first, then the newest ad; the biggest saving is the best one that can still be bought."""
+    checked_files(bgf_dir)
+    d = bgf.deals.fn()
+    assert names(d["deals"]) == ["a-cheap", "a-old", "a-gone"]
+    assert [x["check"] for x in d["deals"]] == ["not checked", "title only", "checked"]
+    assert names([d["top"]]) == ["a-old"] and d["online"] == 2 and d["scorecard"] == LINE
+    # an ad the check refused is no saving, whatever its price
+    day = bgf.new_listings.fn(1)
+    assert names(day["cheap"]) == ["a-cheap"] and day["cheap"][0]["check"] == "not checked"
+    refused = next(x for x in day["rest"] if x["link"].endswith("a-tiny-saving"))
+    assert refused["check"] == "rejected" and refused["net"] is None and refused["baseline"] is None
+
+
+def test_deals_from_older_files(bgf_dir):
+    """No Check column, no scorecard line, no digest at all: the deals still show, without a word on checks."""
+    d = bgf.deals.fn()
+    assert names(d["deals"]) == ["a-cheap"] and d["deals"][0]["check"] == "" and d["scorecard"] is None
+    (bgf_dir / "Output" / "deals.html").write_text("<p>An older digest</p>", encoding="utf-8")
+    assert bgf.deals.fn()["scorecard"] is None
+    assert bgf.check("") is None and bgf.checks_in(d["deals"]) == []
+    assert bgf.check("asked twice") == ("", "Asked twice", "")                      # a word from a later version
+    (bgf_dir / "Output" / "deals.csv").unlink()
+    none = bgf.deals.fn()
+    assert none["deals"] == [] and none["top"] is None and none["online"] == 0
+
+
+def test_listed():
+    now = dt.datetime(2026, 11, 10, 12, tzinfo=TZ).timestamp()
+    assert bgf.listed(now, now) == "Listed today" and bgf.listed(now - 5 * 86400, now) == "Listed 5 days ago"
+    assert bgf.listed(now - 40 * 86400, now) == "Listed 1 Oct (40 days ago)" and bgf.listed(None) == "Date not known"
+
+
 def test_games_and_game(bgf_dir):
     games = {g["bg_id"]: g for g in bgf.games.fn()}
     ark = games[1]
@@ -165,6 +229,27 @@ def test_pages_render(bgf_dir, tmp_path, monkeypatch):
     assert client.get("/file/nope").status_code == 404
     tiles = summary.deals()
     assert tiles["deals"] == "1" and tiles["new"] == "1" and tiles["bundles"] == "1"
+
+
+def test_checks_on_the_pages(bgf_dir, tmp_path, monkeypatch):
+    from starlette.testclient import TestClient
+    from app import site_deals, store, summary
+    monkeypatch.setattr(store, "LAB_DB", str(tmp_path / "lab.db"))
+    store.init()
+    monkeypatch.setattr(bgf, "run", Fixed({"steps": [], "detail": None, "deal_log": [], "runs": [], "cron": None}))
+    client = TestClient(site_deals.app)
+    old = client.get("/").text
+    assert "Listed" in old and "checkkey" not in old and "scoreline" not in old
+    checked_files(bgf_dir)
+    for s in (bgf.deals, bgf.scored, bgf.new_listings, bgf.new_deals, bgf.game):
+        s._cache.clear()
+    home = client.get("/").text
+    assert LINE in home and "Not checked" in home and "Title only" in home and "may be an expansion or a bundle" in home
+    assert home.index("Not checked") < home.index("No longer for sale") and "(40 days ago)" in home
+    assert "Up to 15 € saved" in home and home.count("Biggest saving") == 1
+    assert "Not the base game" in client.get("/new").text and "Not the base game" in client.get("/game/1").text
+    tiles = summary.deals()
+    assert tiles["deals"] == "2" and tiles["best"] == "Ark 20 € (−15)"
 
 
 def test_open_name_shows_deals_only(bgf_dir, tmp_path, monkeypatch):

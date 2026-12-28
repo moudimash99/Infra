@@ -2,6 +2,7 @@
 
 Reads /srv/apps/boardgamefinder/data read-only: Games.db (opened mode=ro), Output/deals.csv (the morning's best
 deals), Output/scored.csv (every live listing under its usual price; deal_finder writes it since 2026-11-10),
+Output/deals.html (the emailed digest: only its scorecard line, "Last 30 days: ..."),
 Output/review_pending.json (bundles to judge), Output/log.txt and pipeline_state.json. Never the repo itself (it
 holds credentials).
 
@@ -12,6 +13,7 @@ The words on the pages are BoardGameFinder's (valuation.py):
 """
 import csv
 import datetime as dt
+import html
 import json
 import os
 import re
@@ -38,6 +40,12 @@ MIN_SAVING = 1.0    # under the usual price by at least this, after shipping, to
 CONDITIONS = {"neuf_cello": "New, sealed", "juste_deballe": "Opened, unplayed", "etat_excellent": "Excellent",
               "tres_bon_etat": "Very good", "bon_etat": "Good", "etat_correct": "Fair", "etat_moyen": "Fair",
               "abime": "Damaged", "mauvais_etat": "Poor"}
+# The Check column of deals.csv and scored.csv (BoardGameFinder's checks.py): its word -> badge colour, badge, meaning.
+CHECKS = {"checked": ("ok", "Checked", "the LLM read the seller's text and found the complete base game"),
+          "title only": ("warn", "Title only", "the LLM saw the ad's title but not the seller's text"),
+          "half checked": ("warn", "Half checked", "sorted as a base game, but the final check did not run"),
+          "not checked": ("warn", "Not checked", "may be an expansion or a bundle"),
+          "rejected": ("bad", "Not the base game", "the LLM found it is not the complete base game")}
 EDITIONS = {"VF": "French", "VO": "Original language"}
 
 
@@ -48,6 +56,19 @@ def cond(code):
 
 def edition(code):
     return EDITIONS.get(code or "", code or "")
+
+
+def check(word):
+    """(colour, label, meaning) of a Check word; None without one (files from before the column), and a word this
+    page doesn't know yet as it stands."""
+    word = (word or "").strip()
+    return CHECKS.get(word.lower(), ("", word.capitalize(), "")) if word else None
+
+
+def checks_in(listings):
+    """What the badges on these listings mean, each once, in CHECKS' order."""
+    words = {(x.get("check") or "").lower() for x in listings}
+    return [c for word, c in CHECKS.items() if word in words]
 
 
 def db():
@@ -159,10 +180,17 @@ def _listing(r, valued):
            "extension": bool(r["Is_Extension"]), "bg_id": r["BG_ID"], "name": r["name"] or "Unknown game",
            "rank": r["Rank"], "year": r["Year"], "image": bool(r["BG_ID"]),
            "baseline": v.get("baseline"), "net": v.get("net")}
+    out["check"] = v.get("check") or ""
+    if out["check"] == "rejected":      # the usual price is the complete game's: no saving to speak of
+        out["baseline"] = out["net"] = None
     out["saving_pct"] = _pct(out["net"], out["baseline"])
-    # sellers can bump an ad's date, so an ad is as old as the earliest date known (as deal_finder counts it)
-    out["listed"] = min(filter(None, (out["posted"], out["first_seen"])), default=None)
+    out["listed"] = _listed(out)
     return out
+
+
+def _listed(x):
+    """Sellers can bump an ad's date, so an ad is as old as the earliest date known (as deal_finder counts it)."""
+    return min(filter(None, (x["posted"], x["first_seen"])), default=None)
 
 
 def age(ts, now=None):
@@ -179,6 +207,18 @@ def age(ts, now=None):
     if days < 14:
         return f"{days} days ago"
     return f"{day.day} {day:%b}" + (f" {day.year}" if day.year != today.year else "")
+
+
+def listed(ts, now=None):
+    """How old an ad is: 'Listed 5 days ago', and past two weeks the days too: 'Listed 28 Aug (74 days ago)'."""
+    if not ts:
+        return "Date not known"
+    days = (_day(now or dt.datetime.now().timestamp()) - _day(ts)).days
+    return f"Listed {age(ts, now)}" + (f" ({days} days ago)" if days >= 14 else "")
+
+
+def _day(ts):
+    return dt.datetime.fromtimestamp(ts, TZ).date()
 
 
 def _read_scored():
@@ -200,7 +240,8 @@ def scored():
     by_link, usual = {}, {}
     for r in rows:
         base, bg = _f(r.get("Baseline")), int(_f(r.get("BG_ID")) or 0)
-        by_link[r["Link"]] = {"baseline": base, "net": _f(r.get("Net")), "edge": _f(r.get("Edge"))}
+        by_link[r["Link"]] = {"baseline": base, "net": _f(r.get("Net")), "edge": _f(r.get("Edge")),
+                              "check": (r.get("Check") or "").strip().lower()}
         if base:
             usual[bg] = base
     return {"available": True, "by_link": by_link, "usual": usual, "file_time": at}
@@ -208,7 +249,8 @@ def scored():
 
 @source("bgf.deals", ttl=300)
 def deals():
-    """The morning's best deals (deals.csv): biggest saving after shipping first, games the user doesn't own."""
+    """The morning's best deals (deals.csv), games the user doesn't own: those still for sale first, the newest ad
+    first, and among ads of the same day the biggest saving after shipping."""
     path = os.path.join(BGF_DIR, "Output", "deals.csv")
     rows = []
     if os.path.exists(path):
@@ -235,8 +277,24 @@ def deals():
              "online": bool(p["Is_Online"]) if p else True,
              "alerted": _paris(p["Alerted_At"]) if p else None, "first_seen": _paris(p["First_Seen"]) if p else None}
         d["saving_pct"] = _pct(d["net"], d["baseline"])
+        d["check"], d["listed"] = (r.get("Check") or "").strip().lower(), _listed(d)
         out.append(d)
-    return {"deals": out, "file_time": os.path.getmtime(path) if os.path.exists(path) else None}
+    out.sort(key=lambda d: (not d["online"], -_day(d["listed"]).toordinal() if d["listed"] else 0, -(d["net"] or 0)))
+    # the biggest saving of those that can still be bought
+    top = max((d for d in out if d["online"]), key=lambda d: d["net"] or 0, default=None)
+    return {"deals": out, "top": top, "online": sum(d["online"] for d in out), "scorecard": _scorecard(),
+            "file_time": os.path.getmtime(path) if os.path.exists(path) else None}
+
+
+def _scorecard():
+    """The digest's line on whether the tool works ('Last 30 days: 12 deals mailed, median 1 day old when mailed,
+    ...'), or None: BoardGameFinder writes it nowhere else, and older digests don't have it."""
+    try:
+        with open(os.path.join(BGF_DIR, "Output", "deals.html"), encoding="utf-8", errors="replace") as f:
+            found = re.search(r">\s*(Last \d+ days: [^<]+)<", f.read())
+    except OSError:
+        return None
+    return html.unescape(found.group(1)).strip() if found else None
 
 
 @source("bgf.new", ttl=300)

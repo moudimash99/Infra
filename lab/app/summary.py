@@ -63,9 +63,9 @@ def deals():
     d, fresh, b, m = bgf.deals.get(), bgf.new_deals.get(), bgf.bundles.get(), bgf.market.get()
     out = {"best": "-", "deals": "-", "new": "-", "bundles": "-"}
     if d.ok and d.data and d.data["deals"]:
-        top = d.data["deals"][0]
-        out["best"] = f"{top['name'][:22]} {top['price']:.0f} € (−{top['net']:.0f})"
-        out["deals"] = str(len(d.data["deals"]))
+        top = d.data["top"]
+        out["best"] = f"{top['name'][:22]} {top['price']:.0f} € (−{top['net']:.0f})" if top else "all gone"
+        out["deals"] = str(d.data["online"])
     if fresh.ok and fresh.data:
         out["new"] = str(len(fresh.data["deals"])) if fresh.data["available"] else "from tomorrow"
     if b.ok and b.data:

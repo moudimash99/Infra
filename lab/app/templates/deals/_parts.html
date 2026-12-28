@@ -16,14 +16,27 @@
 {% if net %}<span class="save {{ cls }}">Save {{ net | eur }}{% if pct %} · {{ pct }}%{% endif %}</span>{% endif %}
 {%- endmacro %}
 
-{#- The best deals: big box art, the price against the usual price, the saving, a button to the listing. -#}
+{#- What the LLM checked about an ad, as a badge; nothing for files from before the Check column. -#}
+{% macro check(word) -%}
+{% set c = deal_check(word) %}{% if c %}<span class="badge {{ c[0] }}"{% if c[2] %} title="{{ c[2] }}"{% endif %}>{{ c[1] }}</span>{% endif %}
+{%- endmacro %}
+
+{#- The meaning of the check badges shown in a list, in words: a phone has no tooltips. -#}
+{% macro check_key(listings) -%}
+{% set found = deal_checks_in(listings) %}
+{% if found %}<ul class="checkkey">{% for c in found %}<li><span class="badge {{ c[0] }}">{{ c[1] }}</span> {{ c[2] }}</li>{% endfor %}</ul>{% endif %}
+{%- endmacro %}
+
+{#- The best deals: big box art, the price against the usual price, the saving, how old the ad is and whether it was
+    checked, a button to the listing. -#}
 {% macro deal_card(d, first=False) -%}
-<article class="dcard{{ ' first' if first }}">
+<article class="dcard{{ ' first' if first }}{{ ' gone' if not d.online }}">
   <a class="art" href="{{ R }}/game/{{ d.bg_id }}" aria-label="{{ d.name }}: price history">{{ box(d.bg_id, d.image, "m", "fill") }}</a>
   <div class="info">
-    {% if first %}<span class="badge solid top">{{ icon("trophy") }}Best deal</span>{% endif %}
+    {% if first %}<span class="badge solid top">{{ icon("trophy") }}Biggest saving</span>{% endif %}
     <a class="name" href="{{ R }}/game/{{ d.bg_id }}">{{ d.name }}</a>
     <div class="facts">{{ facts(d) }}</div>
+    <div class="state">{% if not d.online %}<span class="badge">No longer for sale</span>{% endif %}{{ check(d.check) }}<span>{{ deal_listed(d.listed) }}</span></div>
     <div class="price"><b>{{ d.price | eur }}</b>{% if d.baseline %}<span>usually {{ d.baseline | eur }}</span>{% endif %}</div>
     <div class="foot">{{ saving(d.net, d.saving_pct) }}
       <a class="btn sm" href="{{ d.link }}" target="_blank" rel="noopener">Listing{{ icon("external") }}</a></div>
@@ -38,8 +51,9 @@
   <span class="body">
     <span class="title">{% if show_name %}{{ l.name }}{% else %}{{ deal_cond(l.condition) or "Condition not given" }}{% endif %}</span>
     <span class="meta">{% if show_name %}{{ facts(l) }}{% else %}{{ [deal_edition(l.language), l.place, ("ships" if l.ships else "pickup only")] | select | join(" · ") }}{% endif %}</span>
-    {% if l.net or l.bundle or l.special or l.extension or when %}<span class="row wrap mt-1">
+    {% if l.net or l.check or l.bundle or l.special or l.extension or when %}<span class="row wrap mt-1">
       {{ saving(l.net, l.saving_pct, "sm") }}
+      {{ check(l.check) }}
       {% if l.bundle %}<span class="badge">{{ icon("package") }}Bundle</span>{% endif %}
       {% if l.extension %}<span class="badge warn">Expansion or parts only</span>{% endif %}
       {% if l.special %}<span class="badge">Special edition</span>{% endif %}

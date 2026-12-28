@@ -28,6 +28,8 @@
 .dcard .name { font-weight: 650; line-height: 1.3; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .dcard .name:hover { color: var(--accent-ink); text-decoration: none; }
 .dcard .facts { font-size: var(--fs-xs); color: var(--text-3); margin-top: 3px; }
+.dcard .state { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 7px; font-size: var(--fs-xs); color: var(--text-2); }
+.dcard.gone .art, .dcard.gone .price, .dcard.gone .save { opacity: .5; }
 .dcard .price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; margin-top: auto; padding-top: 8px; }
 .dcard .price b { font-size: 1.45rem; font-weight: 750; letter-spacing: -.025em; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .dcard .price span { color: var(--text-3); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
@@ -40,6 +42,13 @@
 .drop { color: var(--accent-ink); font-weight: 650; }
 .item .trail .meta s { color: var(--text-3); }
 .item > svg.chev { width: 15px; height: 15px; }
+
+/* what the check badges mean, and the digest's line on how well the mails do */
+.checkkey { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; font-size: var(--fs-xs); color: var(--text-3); }
+.card-foot .checkkey { margin: 0; }
+.checkkey .badge { margin-right: 4px; }
+.scoreline { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 14px; font-size: var(--fs-sm); color: var(--text-2); }
+.scoreline svg { width: 17px; height: 17px; flex: none; margin-top: 2px; color: var(--text-3); }
 
 /* a link line to the status page */
 a.card.statusline { display: flex; align-items: center; gap: 12px; }

@@ -22,7 +22,8 @@ from .web import day_labels, page, site, templates
 
 app = site("deals", [("/", "Deals", "tag"), ("/new", "New", "zap"), ("/bundles", "Bundles", "package"),
                     ("/games", "Games", "dices"), ("/status", "Status", "gauge")])
-templates.env.globals.update(deal_cond=bgf.cond, deal_edition=bgf.edition, deal_age=bgf.age)
+templates.env.globals.update(deal_cond=bgf.cond, deal_edition=bgf.edition, deal_age=bgf.age, deal_listed=bgf.listed,
+                             deal_check=bgf.check, deal_checks_in=bgf.checks_in)
 PERIODS = {1: "24 hours", 3: "3 days", 7: "7 days"}
 PER_PAGE = 48
 

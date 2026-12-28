@@ -16,7 +16,7 @@
 {{ unreadable(market, "the listings") }}
 
 <div class="kpis mt-4">
-  {{ kpi("Best deals", b | length, ("Up to " ~ (b[0].net | eur) ~ " saved") if b else "None in the last run", "trophy", href="#best") }}
+  {{ kpi("Best deals", best.data.online if b else 0, ("Up to " ~ (best.data.top.net | eur) ~ " saved") if b and best.data.top else ("All gone since" if b else "None in the last run"), "trophy", href="#best") }}
   {{ kpi("New and cheap", (f.cheap | length) if f and f.available else "–",
          (("of " ~ f.total ~ " new today") if f.available else "From the next run") if f else "", "zap", href=R ~ "/new") }}
   {{ kpi("Price drops", m.n_drops if m else "–", "In the last 3 days", "trending-down", href=R ~ "/drops") }}
@@ -24,11 +24,13 @@
 </div>
 
 <section class="section" id="best">
-  {{ section_head("Best deals right now", count=b | length if b else none,
-                  sub="The live listings with the biggest saving against what the game usually sells for, after shipping. Games you own are left out." ~ ((" Ranked " ~ (best.data.file_time | ago) ~ ".") if best.data and best.data.file_time else "")) }}
+  {{ section_head("Best deals right now", count=best.data.online if b else none,
+                  sub="The listings with the biggest saving against what the game usually sells for, after shipping: still for sale first, then the newest. Games you own are left out." ~ ((" Ranked " ~ (best.data.file_time | ago) ~ ".") if best.data and best.data.file_time else "")) }}
   {{ unreadable(best, "the deals") }}
   {% if b %}
-  <div class="dgrid">{% for d in b %}{{ p.deal_card(d, loop.first) }}{% endfor %}</div>
+  {% if best.data.scorecard and not OPEN %}<p class="scoreline">{{ icon("gauge") }}<span>{{ best.data.scorecard }}</span></p>{% endif %}
+  <div class="dgrid">{% for d in b %}{{ p.deal_card(d, best.data.top and d.link == best.data.top.link) }}{% endfor %}</div>
+  {{ p.check_key(b) }}
   {% else %}<div class="card">{{ empty("No deals in the last run", "Nothing on Okkazeo was enough under its usual price to count. The next check is tomorrow at 04:30.", "tag") }}</div>{% endif %}
 </section>
 

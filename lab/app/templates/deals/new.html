@@ -18,6 +18,7 @@
     {{ empty("Starts with the next run", "BoardGameFinder now saves its valuation of every listing. From tomorrow's 04:30 run, new listings under their usual price show here.", "zap") }}
   {% elif n.cheap %}
     <div class="list">{% for l in n.cheap %}{{ p.listing_row(l, when="new " ~ (l.first_seen | ago)) }}{% endfor %}</div>
+    {% if n.cheap | selectattr("check") | list %}<div class="card-foot">{{ p.check_key(n.cheap) }}</div>{% endif %}
   {% else %}
     {{ empty("None this time", n.total ~ " new listings in the last " ~ periods[days] ~ ", none under its usual price.", "zap") }}
   {% endif %}
@@ -26,7 +27,7 @@
 
 <section class="section">
   {{ section_head("Everything else that's new" if n.available else "Everything new", count=n.rest | length,
-                  sub="At or above the usual price, or not valued: bundles, special editions, and games with too few copies to compare." if n.available else "Newest first.") }}
+                  sub="At or above the usual price, or not valued: bundles, special editions, ads the check found not to be the base game, and games with too few copies to compare." if n.available else "Newest first.") }}
   <div class="card flush">
   {% if n.rest %}
     <div class="list tight">{% for l in n.rest[:100] %}{{ p.listing_row(l, when=l.first_seen | ago) }}{% endfor %}</div>
