@@ -1,5 +1,5 @@
 {#- Taste Match's own pieces. They use R, so import them with context:
-      {% from "tastematch/_tm.html" import signed, meter, scale, host_row, game_tile, box, vthumb, vlen, pager, stage with context %} -#}
+      {% from "tastematch/_tm.html" import signed, meter, scale, host_row, channel_rows, next_rows, game_tile, box, vthumb, vlen, pager, stage with context %} -#}
 {% from "_m.html" import score %}
 
 {#- A host's avatar: initials, a colour from their id -#}
@@ -27,6 +27,11 @@
 <div class="tm-scale" aria-hidden="true"><span>Opposite taste</span><span class="z">0</span><span>Same taste</span></div>
 {%- endmacro %}
 
+{#- A list row's bar; the range in figures too, where score.py's range is one to rely on -#}
+{% macro rowbar(r) -%}
+<span class="tm-rowbar">{{ meter(r.match, r.low, r.high) }}</span>{% if r.says %}<span class="tm-range">likely {{ signed(r.low) }} to {{ signed(r.high) }}</span>{% endif %}
+{%- endmacro %}
+
 {#- One host in a list: rank, avatar, name, channel, the match and its words -#}
 {% macro host_row(r, rank=True, bar=False) -%}
 <a class="item" href="{{ R }}/reviewers/{{ r.id }}{{ UQ or '' }}">
@@ -35,14 +40,49 @@
   <span class="body">
     <span class="row" style="gap:6px"><span class="title truncate">{{ r.name }}</span>{% if r.ranked %}<span class="badge {{ r.badge }}">{{ r.short }}</span>{% endif %}</span>
     <span class="meta">{{ r.channel_name }}</span>
-    {% if bar and r.ranked %}<span class="tm-rowbar">{{ meter(r.match, r.low, r.high) }}</span>{% endif %}
+    {% if bar and r.ranked %}{{ rowbar(r) }}{% endif %}
   </span>
   <span class="trail">
-    {% if r.ranked %}<span class="tm-num{{ ' accent' if r.match >= 0.05 }}">{{ signed(r.match) }}</span>{% endif %}
+    {% if r.ranked %}<span class="tm-num{{ ' accent' if (r | tm_way) == 1 }}">{{ signed(r.match) }}</span>{% endif %}
     <span class="meta">{{ r.n }} game{{ "s" if r.n != 1 }}{% if r.lent %} · +{{ r.lent }} team{% endif %}</span>
   </span>
   {{ icon("chevron-right", "chev") }}
 </a>
+{%- endmacro %}
+
+{#- Channels ranked as one reviewer each (their hosts pooled). link: rows open the channel's hosts -#}
+{% macro channel_rows(rows, link=True) -%}
+<div class="card flush"><div class="list">
+  {% for r in rows %}
+  <{{ 'a' if link else 'div' }} class="item"{% if link %} href="{{ R }}/reviewers?show=all&channel={{ r.id }}"{% endif %}>
+    {{ who(r.name, r.id) }}
+    <span class="body">
+      <span class="title">{{ r.name }}</span>
+      <span class="tm-says"><span class="badge {{ r.badge }}">{{ r.label }}</span></span>
+      {{ rowbar(r) }}
+    </span>
+    <span class="trail">
+      {% if r.ranked %}<span class="tm-num{{ ' accent' if (r | tm_way) == 1 }}">{{ signed(r.match) }}</span>{% endif %}
+      <span class="meta">{{ r.n }} game{{ "s" if r.n != 1 }}</span>
+    </span>
+    {% if link %}{{ icon("chevron-right", "chev") }}{% endif %}
+  </{{ 'a' if link else 'div' }}>
+  {% endfor %}
+</div></div>
+{%- endmacro %}
+
+{#- The unrated games that would firm up the matches most (rate_next.py). Rows open BGG, where they get rated -#}
+{% macro next_rows(rows) -%}
+{%- set known = {"own": "You own it", "owned": "You owned it", "played": "You played it"} -%}
+<div class="card flush"><div class="list">
+  {% for p in rows %}
+  <a class="item" href="https://boardgamegeek.com/boardgame/{{ p.id }}">{{ box(p.id, "s", "thumb box") }}
+    <span class="body"><span class="title wrap">{{ p.name }}</span>
+      <span class="meta wrap">Scored by {{ p.who[:3] | join(", ") }}{% if p.who | length > 3 %} +{{ p.who | length - 3 }}{% endif %}</span>
+      {% if known[p.link] %}<span class="tm-says"><span class="badge accent">{{ known[p.link] }}</span></span>{% endif %}</span>
+    {{ icon("external", "chev") }}</a>
+  {% endfor %}
+</div></div>
 {%- endmacro %}
 
 {#- Box art through the lab; a missing picture becomes a quiet placeholder -#}

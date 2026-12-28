@@ -9,6 +9,9 @@
 .tm-rowbar .diverge { height: 6px; }
 .tm-rowbar .diverge .dot { width: 10px; height: 10px; margin: -5px 0 0 -5px; }
 
+.tm-range { display: block; margin-top: 5px; font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.tm-says { display: block; margin-top: 3px; }
+
 /* the match scale */
 .diverge.tm-big { height: 12px; }
 .diverge.tm-big .dot { width: 18px; height: 18px; margin: -9px 0 0 -9px; box-shadow: 0 0 0 3px var(--surface), 0 2px 6px rgba(0, 0, 0, .2); }

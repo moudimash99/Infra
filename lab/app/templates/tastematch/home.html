@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_m.html" import page_head, section_head, kpi, empty, alert, avatar, chip, unreadable %}
-{% from "tastematch/_tm.html" import who, signed, meter, scale, host_row, game_tile, vthumb with context %}
+{% from "tastematch/_tm.html" import who, signed, meter, scale, host_row, next_rows, game_tile, vthumb with context %}
 {% from "tastematch/_insights.html" import taste_card, pick_card with context %}
 {% block title %}Taste Match{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/tastematch.css?v={{ STATIC_V }}">{% endblock %}
@@ -17,21 +17,30 @@
 
 {% if not sc.ok %}{{ alert("The last matching run failed (" ~ sc.error ~ ")." ~ ((" Showing the result from " ~ (s.at | ago) ~ ".") if s else ""), "warn") }}{% endif %}
 
-{% if s and s.ranked and s.ranked[0].match > 0 %}
-{% set top = s.ranked[0] %}
+{% set rules = tm_rules(s) %}
+{% set top = tm_lead(s) if s else None %}
+{% if top %}
 <section class="section">
-  <a class="hero" href="{{ R }}/reviewers/{{ top.id }}">
+  <a class="hero" href="{{ R }}/reviewers{{ ('/' ~ top.id) if top.channel else '#channels' }}">
     <div class="row between"><span class="eyebrow">Your closest match</span><span class="badge {{ top.badge }}">{{ top.label }}</span></div>
     <div class="tm-hero-row">
       {{ who(top.name, top.id, "xl") }}
       <div class="grow"><h2 class="tm-hero-name">{{ top.name }}</h2>
-        <div class="soft small">{{ top.channel_name }} · {{ top.n }} games you both rated</div></div>
+        <div class="soft small">{{ top.channel_name if top.channel else "The whole channel" }} · {{ top.n }} games you both rated</div></div>
       <div class="big accent">{{ signed(top.match) }}</div>
     </div>
     {{ meter(top.match, top.low, top.high, True) }}
     {{ scale() }}
     <p class="small soft mt-3">Where {{ top.name }}'s scores stray from BGG's average, they stray the way yours do. Likely between {{ signed(top.low) }} and {{ signed(top.high) }}.</p>
   </a>
+</section>
+{% elif s and rules.honest %}
+<section class="section">
+  <div class="hero">
+    <span class="eyebrow">Your closest match</span>
+    <h2 class="tm-hero-name mt-3">Nobody yet</h2>
+    <p class="small soft mt-3">{% if s.ranked %}{{ s.ranked | length }} of {{ s.reviewers | length }} hosts {{ "share" if s.ranked | length != 1 else "shares" }} {{ rules.enough }} or more of your games, and none of their likely ranges stays above 0{% else %}No host shares {{ rules.enough }} or more of your games yet, and on fewer the number is mostly chance{% endif %}. {% if s.rate_next %}The games below would settle it soonest.{% else %}More of your games rated on BGG, or more reviews read here, can change that.{% endif %}</p>
+  </div>
 </section>
 {% elif s and s.ranked %}
 <section class="section"><div class="card">{{ empty("No one leans your way yet", "Every host who rated 5 or more of your games scores them independently of you or the other way round. Matches change as more reviews are rated.", "users") }}</div></section>
@@ -42,7 +51,7 @@
 <section class="section">
 <div class="kpis">
   {{ kpi("Games you rated", p.rated if p else "-", "on BoardGameGeek", "star") }}
-  {{ kpi("Reviewers", (s.reviewers | length) if s else "-", ((s.ranked | length) ~ " share 5+ of your games") if s else None, "users", href=R ~ "/reviewers") }}
+  {{ kpi("Reviewers", (s.reviewers | length) if s else "-", ((s.ranked | length) ~ " share " ~ rules.enough ~ "+ of your games") if s else None, "users", href=R ~ "/reviewers") }}
   {{ kpi("Verdicts", st.verdicts | comma if st else "-", ("+" ~ (st.week | comma) ~ " this week") if st else None, "quote") }}
   {{ kpi("Reviews read", st.videos | comma if st else "-", ("from " ~ st.channels ~ " channels") if st else None, "video", href=R ~ "/videos") }}
 </div>
@@ -50,14 +59,21 @@
 
 {% if s and s.ranked | length > 1 %}
 <section class="section">
-  {{ section_head("Top matches", R ~ "/reviewers", count=s.ranked | length) }}
+  {{ section_head("Most shared games, best match first" if rules.honest and not top else "Top matches", R ~ "/reviewers", count=s.ranked | length) }}
   <div class="card flush"><div class="list">
-    {% for r in s.ranked[:5] %}{{ host_row(r) }}{% endfor %}
+    {% for r in s.ranked[:5] %}{{ host_row(r, True, rules.honest) }}{% endfor %}
   </div>
   <div class="card-foot"><span class="muted">Computed {{ s.at | ago }}</span><a href="{{ R }}/reviewers#how">How matching works{{ icon("chevron-right") }}</a></div></div>
 </section>
 {% endif %}
 
+
+{% if s and s.rate_next %}
+<section class="section">
+  {{ section_head("Rate these next", R ~ "/reviewers#rate-next", count=s.rate_next | length, sub="Games you haven't rated that would firm up your matches the most. Skip any you don't know.") }}
+  {{ next_rows(s.rate_next[:5]) }}
+</section>
+{% endif %}
 
 {% if taste_prof %}
 <section class="section">

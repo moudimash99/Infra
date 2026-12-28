@@ -2,7 +2,7 @@
 pipeline that turns YouTube reviews into verdicts.
 
   /                        the user's matches, games their matches love, the pipeline at a glance
-  /reviewers               every host ranked by match; /reviewers/{id}: agreements, disagreements, every verdict
+  /reviewers               every host and channel ranked by match, games to rate next; /reviewers/{id}: agreements, disagreements, every verdict
   /games                   every game with a verdict; /games/{bgg_id}: BGG's facts and every verdict
   /videos                  the round's reviews; /v/{id}: one review's verdicts and transcript
   /pipeline                how far the round is, what runs now, problems, runs
@@ -25,7 +25,8 @@ from .sources import Reading, bgt, insights, taste, visitors
 from .access import OPEN_HOSTS
 from .web import day_labels, page, site, templates
 
-templates.env.globals.update(STAGES=bgt.STAGES)
+templates.env.globals.update(STAGES=bgt.STAGES, tm_rules=taste.rules, tm_lead=taste.lead)
+templates.env.filters["tm_way"] = taste.way
 # A host's avatar colour from their id (a better spread than the shared name sum): av-1 .. av-8.
 templates.env.filters["tm_av"] = lambda key: f"av-{zlib.crc32(str(key).encode()) % 8 + 1}"
 FAIL_LINE = re.compile(r"\[\d+/\d+\]\s+FAIL\s+([\w-]{6,20})\s+(.*?)\s+\((.*)\)\s*$")
@@ -234,7 +235,8 @@ def discover(request: Request, rated: str = ""):
 
 @app.get("/about", response_class=HTMLResponse)
 def about(request: Request):
-    return page(request, "tastematch/about.html", active="/find", stats=taste.stats.get())
+    return page(request, "tastematch/about.html", active="/find", stats=taste.stats.get(),
+                rules=taste.rules(taste.scores.get().data))       # only the numbers of the method, no one's match
 
 
 # ---- games ----------------------------------------------------------------------------------------------------------

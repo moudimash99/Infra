@@ -14,6 +14,9 @@
   {{ icon("chevron-right", "chev") }}</a>
 {%- endmacro %}
 {% block main %}
+{% set rules = tm_rules(s) %}
+{% set k = rules.shrink %}
+{% set way = (r | tm_way) if r else 0 %}
 <header class="page-head">
   {% if visitor %}<a class="back" href="{{ R }}/u/{{ visitor | urlencode }}">{{ icon("chevron-left") }}{{ visitor }}'s reviewers</a>{% else %}<a class="back" href="{{ R }}/reviewers">{{ icon("chevron-left") }}Reviewers</a>{% endif %}
   <div class="tm-person">
@@ -31,19 +34,22 @@
   <div class="hero">
     <div class="row between"><span class="eyebrow">Match with {{ (visitor ~ "'s") if visitor else "your" }} taste</span><span class="badge {{ r.badge }}">{{ r.label }}</span></div>
     {% if r.ranked %}
-    <div class="big mt-3{{ ' accent' if r.match >= 0.05 }}">{{ signed(r.match) }}</div>
+    <div class="big mt-3{{ ' accent' if way == 1 }}">{{ signed(r.match) }}</div>
     <div class="mt-4">{{ meter(r.match, r.low, r.high, True) }}{{ scale() }}</div>
-    <p class="small soft mt-3">{% if r.match >= 0.05 %}On the {{ r.n }} games you both rated, where {{ hname }} parts from BGG's average, you tend to part the same way{% elif r.match <= -0.05 %}On the {{ r.n }} games you both rated, where {{ hname }} parts from BGG's average, you tend to go the other way{% else %}On the {{ r.n }} games you both rated, {{ hname }}'s scores don't move with yours either way{% endif %}. Likely between {{ signed(r.low) }} and {{ signed(r.high) }}.</p>
+    <p class="small soft mt-3">{% if way == 1 %}On the {{ r.n }} games you both rated, where {{ hname }} parts from BGG's average, you tend to part the same way{% elif way == -1 %}On the {{ r.n }} games you both rated, where {{ hname }} parts from BGG's average, you tend to go the other way{% elif rules.honest %}On the {{ r.n }} games you both rated, nothing sure either way: the likely range has 0 inside it, so the number can be chance{% else %}On the {{ r.n }} games you both rated, {{ hname }}'s scores don't move with yours either way{% endif %}. Likely between {{ signed(r.low) }} and {{ signed(r.high) }}.</p>
     {% if r.counts is not none %}
     <div class="tm-calc mt-3" aria-label="How the match is worked out">
       <span><small>Agreement</small><b>{{ signed(r.corr) }}</b></span><span class="op">×</span>
       <span><small>Counts for</small><b>{{ (r.counts * 100) | round | int }}%</b></span><span class="op">=</span>
       <span class="res"><small>Match</small><b>{{ signed(r.match) }}</b></span>
     </div>
-    <p class="xs muted mt-2">The agreement is measured on the {{ r.n }} games you both rated. They count as {{ r.evidence | round(1) }} solid verdicts (low-confidence verdicts and roundup videos count less), so the agreement keeps {{ (r.counts * 100) | round | int }}% of its weight. The more games you share, the more it keeps: 6 solid games keep 38%, 20 keep 67%, 40 keep 80%. So a perfect agreement on 5 games counts the same as a fair one (+0.4) on 40, and a clear disagreement on many games lands far below zero.</p>
+    <p class="xs muted mt-2">The agreement is measured on the {{ r.n }} games you both rated. They count as {{ r.evidence | round(1) }} solid verdicts (low-confidence verdicts and roundup videos count less), so the agreement keeps {{ (r.counts * 100) | round | int }}% of its weight. The more games you share, the more it keeps: {% for n in (6, 20, 40) %}{{ n }}{{ " solid games" if loop.first }} keep {{ (n / (n + k) * 100 + 0.01) | round | int }}%{{ ", " if not loop.last }}{% endfor %}. So a perfect agreement on 5 games counts the same as a fair one (+{{ "%.1f" | format((5 / (5 + k)) / (40 / (40 + k))) }}) on 40, and a clear disagreement on many games lands far below zero.</p>
     {% endif %}
+    {% elif rules.honest and r.n %}
+    <div class="mt-4">{{ meter(r.match, r.low, r.high, True) }}{{ scale() }}</div>
+    <p class="soft mt-3">You both rated {{ r.n }} game{{ "s" if r.n != 1 }}. Under {{ rules.enough }}, chance moves the number as much as taste does: the true match can be anywhere from {{ signed(r.low) }} to {{ signed(r.high) }}.</p>
     {% else %}
-    <p class="soft mt-3">You have rated only {{ r.n }} of the games {{ hname }} has scored: too few to say. A match needs 5.</p>
+    <p class="soft mt-3">You have rated only {{ r.n }} of the games {{ hname }} has scored: too few to say. A match needs {{ rules.enough }}.</p>
     {% endif %}
   </div>
 </section>

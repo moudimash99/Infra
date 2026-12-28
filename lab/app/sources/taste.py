@@ -4,6 +4,10 @@ The match is bg-taste-match's own score.py (stage 7), run in a child process wit
 every 10 minutes while people look (the page gets the last result at once; a fresh one is made behind it). A failed
 run keeps the last good result. Everything else is read from bgtaste.db, opened read-only.
 
+A score.py that says what each match supports ("says", and its ENOUGH shared games) is taken at its word: only hosts
+with enough shared games are ranked, and channels are ranked too. An older one gives neither, and the pages show what
+they always did: hosts ranked from MIN_SHARED games, with words by the number. Same for rate_next.py's list.
+
 Scales: hosts' verdicts are out of 5; BGG ratings and averages are out of 10 and shown divided by 2 (SITE_NOTES.md).
 """
 import html
@@ -20,26 +24,38 @@ from .bgt import BGT_DIR, CATEGORY_SQL, FETCH_CATEGORIES, NOT_A_VERDICT, channel
 
 log = logging.getLogger("lab.taste")
 USER = os.environ.get("TM_USER", "moudimash99")
-MIN_SHARED = 5           # as build_results.py: fewer shared games than this and a host is listed, not ranked
+MIN_SHARED = 5           # fewer shared games than this and a host is listed, not ranked (score.py's ENOUGH, when it has one)
+RATE_NEXT = 20           # games in the "rate these next" list
 REFRESH = 600
 ACCEPTED_SQL = "COALESCE(r.attribution, '') NOT IN ('mention', 'someone_else', 'voice_conflict')"
 
 # Runs in the child: score.py from the pipeline's own folder, on a connection that can only read.
 _SCRIPT = r'''
-import json, sqlite3, sys
+import inspect, json, os, sqlite3, sys
 sys.dont_write_bytecode = True
 folder, user = sys.argv[1], sys.argv[2]
 sys.path.insert(0, folder)
 import score
 conn = sqlite3.connect("file:" + folder + "/bgtaste.db?mode=ro", uri=True, timeout=20)
 conn.row_factory = sqlite3.Row
-if user == "-":     # a visitor: their {bgg_id: rating} on stdin
-    results, mine = score.score_all(conn, "visitor", score.user_from_ratings(conn, json.load(sys.stdin)))
-else:
-    results, mine = score.score_all(conn, user)
-keep = ("id", "name", "n", "lent", "rank_n", "rated", "corr", "match", "low", "high", "evidence", "counts")
+# a visitor ("-"): their {bgg_id: rating} on stdin
+who = (conn, "visitor", score.user_from_ratings(conn, json.load(sys.stdin))) if user == "-" else (conn, user)
+results, mine = score.score_all(*who)
+by_channel = "by" in inspect.signature(score.score_all).parameters
+channels = score.score_all(*who, by="channel")[0] if by_channel else []
+rate, rate_error = [], ""
+if user != "-" and os.path.exists(os.path.join(folder, "rate_next.py")):
+    try:
+        import rate_next
+        rate = [{k: p.get(k) for k in ("id", "name", "year", "link", "who")}
+                for p in rate_next.rate_next(conn, user, int(sys.argv[3]))[0]]
+    except Exception as e:      # the matches still count without the list
+        rate_error = f"{type(e).__name__}: {e}"[:300]
+keep = ("id", "name", "n", "lent", "rank_n", "rated", "corr", "match", "low", "high", "evidence", "counts", "says")
 json.dump({"user": {str(g): v for g, v in mine.items()},
            "ures": {str(g): v for g, v in (results[0]["ures"] if results else {}).items()},
+           "enough": getattr(score, "ENOUGH", None), "shrink": getattr(score, "SHRINK", None),
+           "channels": [{k: r.get(k) for k in keep} for r in channels], "rate_next": rate, "rate_error": rate_error,
            "reviewers": [dict({k: r.get(k) for k in keep}, rres={str(g): v for g, v in r["rres"].items()},
                               points={str(g): v for g, v in r["points"].items()},
                               sources={str(g): v for g, v in r.get("sources", {}).items()}) for r in results]}, sys.stdout)
@@ -51,8 +67,16 @@ def nice_name(name):
     return name.capitalize() if name and name.islower() else name
 
 
+# What score.py says a match supports -> (label, badge class, which way it leans when that is sure)
+SAYS = {"shares your taste": ("Shares your taste", "solid", 1), "opposite taste": ("Opposite taste", "outline", -1),
+        "no clear match either way": ("No clear match either way", "", 0),
+        "too few shared games to tell": ("Too few shared games to tell", "", 0)}
+
+
 def label(r):
-    """Plain words for a host's match: (text, badge class)."""
+    """Plain words for a match: (text, badge class). score.py's own where it gives them, else by the number."""
+    if r.get("says"):
+        return SAYS.get(r["says"], (r["says"][:1].upper() + r["says"][1:], "", 0))[:2]
     if r["n"] < MIN_SHARED:
         return "Too few shared games", ""
     m = r["match"]
@@ -70,7 +94,29 @@ def label(r):
 
 
 SHORT = {"Strong match": "Strong", "Good match": "Good", "Slight match": "Slight", "No clear pattern": "Unclear",
-         "Slightly different": "Slightly off", "Different taste": "Different"}
+         "Slightly different": "Slightly off", "Different taste": "Different", "Shares your taste": "Match",
+         "Opposite taste": "Opposite", "No clear match either way": "Unclear", "Too few shared games to tell": "Too few"}
+
+
+def way(r):
+    """Which way a match may be said to lean: 1 their way, -1 the opposite way, 0 neither."""
+    if r.get("says"):
+        return SAYS.get(r["says"], ("", "", 0))[2]
+    return 1 if r["match"] >= 0.05 else -1 if r["match"] <= -0.05 else 0
+
+
+def rules(s):
+    """How this result was made, for the pages' explanations: {honest (score.py says what a match supports), enough
+    (shared games to be ranked), shrink}. The defaults are the older score.py's."""
+    return (s or {}).get("rules") or {"honest": False, "enough": MIN_SHARED, "shrink": 10}
+
+
+def lead(s):
+    """The match to put first on a page: a host, else a channel, that shares the person's taste. None when nothing
+    supports naming one. An older result has no words: the top host, if the number is above 0."""
+    if not rules(s)["honest"]:
+        return s["ranked"][0] if s["ranked"] and s["ranked"][0]["match"] > 0 else None
+    return next((r for r in s["ranked"] + s["channels"] if way(r) == 1), None)
 
 
 _score_lock = threading.Lock()     # one score.py at a time: the owner's refresh and a visitor's never overlap
@@ -89,7 +135,7 @@ def run_score(username=USER, ratings=None, timeout=180):
 
 
 def _run_child(folder, username, ratings, timeout):
-    return subprocess.run([sys.executable, "-c", _SCRIPT, folder, "-" if ratings is not None else username],
+    return subprocess.run([sys.executable, "-c", _SCRIPT, folder, "-" if ratings is not None else username, str(RATE_NEXT)],
                          input=json.dumps(ratings) if ratings is not None else None, capture_output=True, text=True,
                          timeout=timeout, cwd=folder, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
 
@@ -98,27 +144,45 @@ def _compute():
     return build(run_score(), USER)
 
 
+def _worded(r, enough):
+    """Adds a match's words and whether it is ranked. Own games count 1, team-only games their weight (rank_n)."""
+    r["ranked"] = (r.get("rank_n") if r.get("rank_n") is not None else r["n"]) >= enough
+    r["label"], r["badge"] = label(r)
+    r["short"] = SHORT.get(r["label"], r["label"])
+    return r
+
+
 def build(raw, username):
-    """score.py's raw JSON -> the result the pages use: hosts with their words, ranks and channel names."""
+    """score.py's raw JSON -> the result the pages use: hosts with their words, ranks and channel names, channels the
+    same way, and the games worth rating next. Raw results from an older score.py have no "says", channels or list."""
     chans = channel_info.get().data or {}
     user = {int(g): tuple(v) for g, v in raw["user"].items()}
+    honest = any(r.get("says") for r in raw["reviewers"])
+    enough = (raw.get("enough") if honest else None) or MIN_SHARED
     reviewers = []
     for r in raw["reviewers"]:
         ch = r["id"].split(":")[0]
         r.update(name=nice_name(r["name"]), channel=ch, channel_name=(chans.get(ch) or {}).get("name", ch),
                  rres={int(g): v for g, v in r["rres"].items()},
                  points={int(g): tuple(v) for g, v in r["points"].items()},
-                 sources={int(g): v for g, v in (r.get("sources") or {}).items()},
-                 # 5 games to be ranked: own games count 1, team-only games their weight (score.py rank_n)
-                 ranked=(r.get("rank_n") if r.get("rank_n") is not None else r["n"]) >= MIN_SHARED)
-        r["label"], r["badge"] = label(r)
-        r["short"] = SHORT.get(r["label"], r["label"])
-        reviewers.append(r)
+                 sources={int(g): v for g, v in (r.get("sources") or {}).items()})
+        reviewers.append(_worded(r, enough))
+    channels = [_worded({**r, "name": (chans.get(r["id"]) or {}).get("name") or r["name"]}, enough)
+                for r in raw.get("channels") or [] if r["n"]]
+    if honest:      # what is sure first, then the hosts closest to being readable: a high number on 7 games is no lead
+        for rows in (reviewers, channels):
+            rows.sort(key=lambda r: (0, -way(r), -r["match"]) if r["ranked"] else (1, -r["n"], -r["match"]))
     ranked = [r for r in reviewers if r["ranked"]]
     for i, r in enumerate(ranked, 1):
         r["rank"] = i
+    if raw.get("rate_error"):
+        log.warning("rate_next failed: %s", raw["rate_error"])
+    rate = [{**p, "who": [nice_name(w) for w in p.get("who") or []]} for p in raw.get("rate_next") or []
+            if p["id"] not in user]
     return {"user": user, "ures": {int(g): v for g, v in raw["ures"].items()}, "reviewers": reviewers,
-            "by_id": {r["id"]: r for r in reviewers}, "ranked": ranked, "at": time.time(), "username": username}
+            "by_id": {r["id"]: r for r in reviewers}, "ranked": ranked, "channels": channels, "rate_next": rate,
+            "rules": {"honest": honest, "enough": enough, "shrink": raw.get("shrink") or 10},
+            "at": time.time(), "username": username}
 
 
 class _Scores:
