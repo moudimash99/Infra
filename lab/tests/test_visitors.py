@@ -454,3 +454,28 @@ def test_video_scores_say_out_of_5_and_expansions_are_labelled(lab, monkeypatch)
     assert "about an expansion, not counted here" in t and "average 3.0 out of 5" in t
     t = TestClient(site_bgt.app).get("/for-you").text
     assert "In development" in t
+
+
+def test_page_names_no_match_without_support(lab, monkeypatch):
+    """With score.py's words: 6 shared games rank nobody, and the channels stand under the hosts without links."""
+    from starlette.testclient import TestClient
+    from app import site_bgt
+    raw = raw_result()
+    raw["reviewers"][0]["says"] = "too few shared games to tell"
+    raw.update(enough=30, shrink=25, channels=[{**{k: v for k, v in raw["reviewers"][0].items() if k not in ("rres", "points")},
+                                                "id": "susd", "name": "susd", "n": 40, "says": "shares your taste"}])
+    monkeypatch.setattr(taste, "stats", Fixed({}))
+    monkeypatch.setattr(taste, "things", Fixed({}))
+    monkeypatch.setattr(visitors, "fetch_ratings", lambda name: {13: 6.5})
+    monkeypatch.setattr(taste, "run_score", lambda ratings=None, timeout=0, **k: raw)
+    visitors.ask("Some Body")
+    visitors.run(visitors._q.get())
+    c = TestClient(site_bgt.app)
+    t = c.get("/u/Some Body").text
+    assert "The whole channel" in t and "Shut Up &amp; Sit Down</h2>" in t and "By channel" in t       # a channel is sure
+    assert "You share fewer than 30 rated games with every host" in t and "/reviewers?show" not in t
+    raw["channels"][0]["says"] = "no clear match either way"
+    monkeypatch.setattr(visitors, "_parsed", {})
+    monkeypatch.setattr(visitors, "result", lambda name: taste.build({**raw_result(), **raw}, name))
+    t = c.get("/u/Some Body").text
+    assert "Nobody yet" in t and "No host shares 30 or more of your games yet" in t

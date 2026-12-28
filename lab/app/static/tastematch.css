@@ -11,6 +11,8 @@
 
 .tm-range { display: block; margin-top: 5px; font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .tm-says { display: block; margin-top: 3px; }
+.tm-says .badge { height: auto; min-height: 22px; padding: 3px 9px; border-radius: 11px; line-height: 1.3; white-space: normal; }
+.tm-name { gap: 6px; }
 
 /* the match scale */
 .diverge.tm-big { height: 12px; }
@@ -163,6 +165,13 @@ a.hero:hover { text-decoration: none; box-shadow: var(--sh-2); }
 @media (max-width: 899px) { body[data-site="tastematch"] .tabbar a:nth-child(n+6) { display: none; } }
 .tm-exp b i { font-style: normal; font-size: .5em; font-weight: 650; color: var(--text-3); margin-left: 1px; }
 .tm-vids a i { font-style: normal; color: var(--text-3); }
+
+/* phone: a host's name keeps its place: the badge drops below a long one, the team count stays on the host's page */
+@media (max-width: 560px) {
+  .tm-host { gap: 10px; }
+  .tm-host .tm-name { flex-wrap: wrap; gap: 2px 6px; }
+  .tm-host .tm-team { display: none; }
+}
 
 /* phone: the estimate goes under the reasons, so they keep the card's width */
 @media (max-width: 560px) {

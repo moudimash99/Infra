@@ -39,7 +39,7 @@
   <div class="hero">
     <span class="eyebrow">Your closest match</span>
     <h2 class="tm-hero-name mt-3">Nobody yet</h2>
-    <p class="small soft mt-3">{% if s.ranked %}{{ s.ranked | length }} of {{ s.reviewers | length }} hosts {{ "share" if s.ranked | length != 1 else "shares" }} {{ rules.enough }} or more of your games, and none of their likely ranges stays above 0{% else %}No host shares {{ rules.enough }} or more of your games yet, and on fewer the number is mostly chance{% endif %}. {% if s.rate_next %}The games below would settle it soonest.{% else %}More of your games rated on BGG, or more reviews read here, can change that.{% endif %}</p>
+    <p class="small soft mt-3">{% if s.ranked %}{{ s.ranked | length }} of {{ s.reviewers | length }} hosts {{ "share" if s.ranked | length != 1 else "shares" }} {{ rules.enough }} or more of your games, and none of their likely ranges stays above 0{% else %}No host shares {{ rules.enough }} or more of your games yet, and on fewer the number is mostly chance{% endif %}. {% if s.rate_next %}Rating the games below would firm that up the most.{% else %}More of your games rated on BGG, or more reviews read here, can change that.{% endif %}</p>
   </div>
 </section>
 {% elif s and s.ranked %}
@@ -59,7 +59,7 @@
 
 {% if s and s.ranked | length > 1 %}
 <section class="section">
-  {{ section_head("Most shared games, best match first" if rules.honest and not top else "Top matches", R ~ "/reviewers", count=s.ranked | length) }}
+  {{ section_head("Closest so far" if rules.honest and not top else "Top matches", R ~ "/reviewers", count=s.ranked | length) }}
   <div class="card flush"><div class="list">
     {% for r in s.ranked[:5] %}{{ host_row(r, True, rules.honest) }}{% endfor %}
   </div>

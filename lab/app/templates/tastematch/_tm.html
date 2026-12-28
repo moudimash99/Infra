@@ -34,17 +34,17 @@
 
 {#- One host in a list: rank, avatar, name, channel, the match and its words -#}
 {% macro host_row(r, rank=True, bar=False) -%}
-<a class="item" href="{{ R }}/reviewers/{{ r.id }}{{ UQ or '' }}">
+<a class="item tm-host" href="{{ R }}/reviewers/{{ r.id }}{{ UQ or '' }}">
   {% if rank %}<span class="rank">{{ r.rank if r.ranked else "·" }}</span>{% endif %}
   {{ who(r.name, r.id) }}
   <span class="body">
-    <span class="row" style="gap:6px"><span class="title truncate">{{ r.name }}</span>{% if r.ranked %}<span class="badge {{ r.badge }}">{{ r.short }}</span>{% endif %}</span>
+    <span class="row tm-name"><span class="title truncate">{{ r.name }}</span>{% if r.ranked %}<span class="badge {{ r.badge }}">{{ r.short }}</span>{% endif %}</span>
     <span class="meta">{{ r.channel_name }}</span>
     {% if bar and r.ranked %}{{ rowbar(r) }}{% endif %}
   </span>
   <span class="trail">
     {% if r.ranked %}<span class="tm-num{{ ' accent' if (r | tm_way) == 1 }}">{{ signed(r.match) }}</span>{% endif %}
-    <span class="meta">{{ r.n }} game{{ "s" if r.n != 1 }}{% if r.lent %} · +{{ r.lent }} team{% endif %}</span>
+    <span class="meta">{{ r.n }} game{{ "s" if r.n != 1 }}{% if r.lent %}<span class="tm-team"> · +{{ r.lent }} team</span>{% endif %}</span>
   </span>
   {{ icon("chevron-right", "chev") }}
 </a>

@@ -57,6 +57,106 @@ def test_scores_run_score_py_read_only(tmp_path, monkeypatch):
     assert data["user"] == {7: (8, 7.1, 1.0)} and r["points"][7] == (5, 7.1, 1.0) and data["ures"] == {7: .5}
 
 
+SCORE_PY = '''
+ENOUGH, SHRINK = 30, 25
+def user_from_ratings(conn, ratings):
+    return {int(g): (v, 7.0, 1.0) for g, v in ratings.items()}
+def row(rid, n, match, says):
+    return {"id": rid, "name": rid.split(":")[-1], "n": n, "lent": 0, "rank_n": n, "rated": 90, "corr": match, "match": match,
+            "evidence": n, "counts": .5, "low": match - .2, "high": match + .2, "says": says, "ures": {7: .5}, "rres": {7: .4},
+            "points": {7: (5, 7.1, 1.0)}, "sources": {}}
+def score_all(conn, username, user=None, by="host"):
+    if by == "channel":
+        rows = [row("susd", 9, .3, "too few shared games to tell"), row("npi", 60, .25, "shares your taste"), row("hc", 0, 0, "x")]
+    else:
+        rows = [row("susd:paul", 7, .32, "too few shared games to tell"), row("susd:quinns", 42, .13, "no clear match either way"),
+                row("npi:efka", 28, -.02, "too few shared games to tell"), row("susd:matt", 43, -.3, "opposite taste")]
+    return rows, user or {7: (8, 7.1, 1.0)}
+'''
+NEXT_PY = '''
+def rate_next(conn, username, top=40):
+    return [{"id": i, "name": f"Game {i}", "year": 2010, "hosts": ["susd:paul"], "who": ["paul", "Efka", "Matt", "Tom"], "spread": 1,
+             "link": "own" if i == 7 else "played", "chance": 1.0} for i in (7, 8, 9)][:top], {}, set()
+'''
+
+
+def pipeline_folder(tmp_path, monkeypatch, **files):
+    """A bg-taste-match folder with these modules; no channel names, so ids stand in for them."""
+    folder = tmp_path / "bgt"
+    folder.mkdir()
+    sqlite3.connect(folder / "bgtaste.db").execute("CREATE TABLE t (x)").connection.commit()
+    for name, text in files.items():
+        (folder / f"{name}.py").write_text(text, encoding="utf-8")
+    monkeypatch.setattr(taste, "BGT_DIR", str(folder))
+    monkeypatch.setattr(taste.channel_info, "get", lambda: type("R", (), {"data": {}})())
+
+
+def test_a_match_nothing_supports_is_not_ranked(tmp_path, monkeypatch):
+    """score.py's words decide: 7 shared games are no "Good match" whatever the number, and channels are ranked too."""
+    pipeline_folder(tmp_path, monkeypatch, score=SCORE_PY, rate_next=NEXT_PY)
+    s = taste._compute()
+    assert taste.rules(s) == {"honest": True, "enough": 30, "shrink": 25}
+    paul = s["by_id"]["susd:paul"]
+    assert not paul["ranked"] and paul["label"] == "Too few shared games to tell" and taste.way(paul) == 0
+    assert [r["id"] for r in s["ranked"]] == ["susd:quinns", "susd:matt"]
+    assert [r["id"] for r in s["reviewers"]][2:] == ["npi:efka", "susd:paul"]     # then the closest to being readable
+    assert [(taste.way(r), r["short"]) for r in s["ranked"]] == [(0, "Unclear"), (-1, "Opposite")]
+    assert [(c["id"], c["ranked"]) for c in s["channels"]] == [("npi", True), ("susd", False)]    # hc shares nothing
+    assert taste.lead(s)["id"] == "npi"                                            # no host is sure, a channel is
+    assert [(p["id"], p["who"][0]) for p in s["rate_next"]] == [(8, "Paul"), (9, "Paul")]         # 7 is rated by now
+    v = taste.build(taste.run_score(ratings={7: 8}), "visitor")
+    assert v["channels"] and v["rate_next"] == []                                  # the list is the owner's
+
+
+def test_older_pipeline_reads_as_before(tmp_path, monkeypatch):
+    old = SCORE_PY.replace("ENOUGH, SHRINK = 30, 25", "SHRINK = 10").replace(', by="host"', "").replace(
+        'by == "channel"', "False").replace('"says": says, ', "")
+    pipeline_folder(tmp_path, monkeypatch, score=old)
+    s = taste._compute()
+    assert taste.rules(s) == {"honest": False, "enough": 5, "shrink": 10} and s["channels"] == s["rate_next"] == []
+    assert [(r["id"], r["label"]) for r in s["ranked"]][:2] == [("susd:paul", "Strong match"), ("susd:quinns", "Slight match")]
+    assert taste.lead(s)["id"] == "susd:paul"
+
+
+def test_a_broken_rate_next_keeps_the_matches(tmp_path, monkeypatch, caplog):
+    pipeline_folder(tmp_path, monkeypatch, score=SCORE_PY, rate_next="def rate_next(*a):\n    raise ValueError('no list')\n")
+    s = taste._compute()
+    assert len(s["ranked"]) == 2 and s["rate_next"] == [] and "no list" in caplog.text
+
+
+def test_pages_say_what_the_data_supports(tmp_path, monkeypatch):
+    from starlette.testclient import TestClient
+    from app import site_bgt, store
+    from app.sources import Reading, bgt, insights
+    monkeypatch.setattr(store, "LAB_DB", str(tmp_path / "lab.db"))
+    store.init()
+    pipeline_folder(tmp_path, monkeypatch, score=SCORE_PY.replace('"shares your taste")', '"no clear match either way")'), rate_next=NEXT_PY)
+    s = taste._compute()
+    fixed = lambda data: type("F", (), {"get": lambda self, *a: Reading(True, data, "", 0)})()  # noqa: E731
+    monkeypatch.setattr(taste, "scores", fixed(s))
+    monkeypatch.setattr(insights, "taste_profile", lambda s: None)
+    monkeypatch.setattr(insights, "host_profile", lambda r: None)
+    for name in ("profile", "stats", "things", "recent"):
+        monkeypatch.setattr(taste, name, fixed({}))
+    monkeypatch.setattr(taste, "host_verdicts", fixed({"host": {"channel": "susd", "name": "paul"}, "verdicts": []}))
+    monkeypatch.setattr(bgt, "progress", fixed(None))
+    monkeypatch.setattr(bgt, "now", fixed(None))
+    client = TestClient(site_bgt.app)
+    home, ranks = client.get("/").text, client.get("/reviewers").text
+    assert "Nobody yet" in home and "2 of 4 hosts share 30 or more of your games" in home and "Paul</h2>" not in home
+    assert "Rate these next" in home and "Scored by Paul, Efka, Matt +1" in home and "You played it" in home
+    assert "By channel" in ranks and "likely −0.07 to +0.33" in ranks and "/reviewers/susd:paul" not in ranks
+    assert "Too few shared games to tell" in ranks and "boardgamegeek.com/boardgame/8" in ranks
+    assert "95 times in 100" in ranks and "8 in 10" not in ranks
+    paul = client.get("/reviewers/susd:paul").text
+    assert "You both rated 7 games. Under 30, chance moves the number" in paul and "Strong match" not in paul
+    about = client.get("/about").text
+    assert "<b>19%</b>" in about and "<b>44%</b>" in about and "<b>62%</b>" in about and "a host needs 30 of your games" in about
+    s["rules"] = taste.rules(None)                # the older score.py's numbers
+    about = client.get("/about").text
+    assert "<b>38%</b>" in about and "<b>67%</b>" in about and "<b>80%</b>" in about and "(+0.4) on 40" in about
+
+
 def test_scores_keep_the_last_good_result(monkeypatch):
     s = taste._Scores()
     monkeypatch.setattr(taste, "_compute", lambda: {"ok": 1})
