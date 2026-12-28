@@ -293,16 +293,16 @@
   code:
     repo: C:\Users\Moudimash99\Documents\Coding\fm\fm-orchestrator (freemotion-hub/) + fm\fm-web (the page)
     branch: main
-    deployed: "the 2026-11-01 Docker build: the same page as main byte for byte, and main's server.mjs but for a comment and the page-folder fallback (checked 2026-11-22)"
+    deployed: "image freemotion-hub:2026-12-03-d35f3e9c, retagged live (fm-web 3fca7ea, fm-orchestrator ff6abfc), from deploy.mjs on 2026-12-03 (250 checks passed); the hub agent in fm-controller follows release 09b74a32dd (checked 2026-12-28)"
   deploy: >-
     Only fm-orchestrator's freemotion-hub/test/deploy.mjs: e2e tests, builds freemotion-hub:<date>-<hash> and retags
     `live`, imports into k3s, rollout restart, checks the served files. Applying the manifest never changes the code.
   check: "Readiness/liveness GET /healthz on :8790; pod Ready; https://freemotion.machaka.net answers 302 to the Access login"
   probes:
     - {k8s: apps/Deployment/freemotion-hub}
-  drift:
-    - "deploy.mjs run on 2026-12-03 (250 checks passed): `live` is image 2026-12-03-d35f3e9c (fm-web 3fca7ea, fm-orchestrator ff6abfc) and the hub agent in fm-controller follows release 09b74a32dd. Before that, `live` was still the Docker hub's own image of 2026-11-01. That run also fixed deploy.mjs's agent file list (hub-commands.mjs, missing since 11-27, so the agent never matched a release) and three test checks that failed on the PC's data copy."
+  drift: []
   notes:
+    - "Until deploy.mjs's 2026-12-03 run, `live` was still the Docker hub's own image of 2026-11-01. That run also fixed deploy.mjs's agent file list (hub-commands.mjs, missing since 11-27, so the agent never matched a release) and three test checks that failed on the PC's data copy."
     - "The old Docker fallback (container freemotion, image freemotion-hub-freemotion) was deleted on 2026-11-23 (Infra#11); the k3s pod is the only copy. ~/freemotion-hub on the server still holds the compose folder and its .env."
   menu:
     title: Free Motion
@@ -572,7 +572,7 @@
   code:
     repo: C:\Users\Moudimash99\Documents\Coding\BoardGameFinder (github.com/moudimash99/BoardGameFinder)
     branch: master (okkazeo-link-review merged into it on 2026-11-22)
-    deployed: "both CronJobs: master bc48e82 (image 2026-12-06b, since 2026-12-06 ~05:10 Paris; the user's OK; 258 tests pass): each browser label has a daily allowance that adjusts itself. Before: 99858d9 (image 2026-12-06a, ~03:45): each game every second day, no sleeping out the night once every label is refused, a browser that fails to start hands over to the next label. Before: d9b4fc7 (image 2026-12-04a, since 2026-12-04; user: put it live; 236 tests pass). The night job gained the legacy-flag, BGG-thumbnail, BGG internet check, ad dating and Okkazeo matcher changes (#4, #7, #8) and the monthly review through fm-llm (#1)."
+    deployed: "all three CronJobs: master e3e74be (image 2026-12-08a, since 2026-12-08): page-load errors stop a label for the day without cutting its allowance, a browser that won't start is tried again all day, the Okkazeo matcher years (#8), the bundle review packet (#9), the ranks/hotness/French-names steps ride out BGG errors, and the monthly review's own browser label (#1, BGF_REVIEW_USER_AGENT). Before: bc48e82 (image 2026-12-06b, since 2026-12-06 ~05:10 Paris; the user's OK; 258 tests pass): each browser label has a daily allowance that adjusts itself. Before: 99858d9 (image 2026-12-06a, ~03:45): each game every second day, no sleeping out the night once every label is refused, a browser that fails to start hands over to the next label. Before: d9b4fc7 (image 2026-12-04a, since 2026-12-04; user: put it live; 236 tests pass). The night job gained the legacy-flag, BGG-thumbnail, BGG internet check, ad dating and Okkazeo matcher changes (#4, #7, #8) and the monthly review through fm-llm (#1)."
   deploy: "git archive master into a new ~/build/boardgamefinder-<date> on the server, docker build, docker save | ssh acer sudo k3s ctr -n k8s.io images import - (through the PC), set the tag in the manifest, apply."
   check: "The two daily CronJobs: last good run within 48 h (daily x 2); alerts BoardGameFinderMissed and BoardGameFinderFetchMissed fire at 26 h. The monthly review is suspended and has no alert yet: once live, its last good run within 32 days (it ends a try-later day as a success; a month it never gets through shows only as no review email). The fetcher exits 1 (a failed Job, alert JobFailed) when Okkazeo refuses 5 pages in a row."
   probes:
@@ -580,8 +580,8 @@
     - {k8s: apps/CronJob/boardgamefinder-fetch, max_age_h: 26}
     - {k8s: apps/CronJob/boardgamefinder-monthly-review, paused_on_purpose: true}
   drift:
-    - "2026-12-08: boardgamefinder-monthly-review is suspended on purpose: its model (BGF_REVIEW_MODEL, from monthly_review.py measure) and its own Okkazeo browser label (BGF_REVIEW_USER_AGENT, the user's call) are not chosen, and image 2026-12-06b lacks the label setting (BoardGameFinder branch claude/bgf-1-monthly-review-gateway). The PC's Claude task boardgamefinder-monthly-review still does the review on the 1st. When it goes live: set both, a new image, un-suspend, and change its probe to max_age_h: 768."
-    - "From 2026-12-03 to 12-04 the two CronJobs ran different images (the night job held back while master had the unreviewed bundle review, ed7e00e, which the user rejected and which was dropped). Since 2026-12-04 both run 2026-12-04a."
+    - "2026-12-08: boardgamefinder-monthly-review is suspended on purpose: its model (BGF_REVIEW_MODEL, from monthly_review.py measure) and its own Okkazeo browser label (BGF_REVIEW_USER_AGENT, the user's call) are not chosen (image 2026-12-08a already has the label setting). The PC's Claude task boardgamefinder-monthly-review still does the review on the 1st. When it goes live: set both, un-suspend, and change its probe to max_age_h: 768."
+    - "From 2026-12-03 to 12-04 the two CronJobs ran different images (the night job held back while master had the unreviewed bundle review, ed7e00e, which the user rejected and which was dropped). Since 2026-12-04 they run the same image (2026-12-08a since 2026-12-08)."
   notes:
     - "2026-12-06 ~05:10 (the user's call, replacing the every-second-day rule below the same morning): each browser label has a daily allowance in data/fetch/allowances.json on the Acer, adjusted each morning from the night's record (cycles.jsonl) of the day before: 120 to start, up a fifth when not refused and mostly used, half its good pages when refused part way, a day's rest then half when refused from the start, between 30 and 300. The day plans as many game pages as the allowances leave room for (at least half of them), those checked longest ago first. The fetcher's morning log line lists each label's allowance and why."
     - "2026-12-06 (the user's call): each game is checked every second day, about 575 of the 1,149 game pages a day (plus searches and ads, ~800-900 loads). Why: Okkazeo refuses a browser label after about 200 to 370 loads over a day or two (12-04: 1,000 loads, none refused; 12-05: all five labels refused by 22:00). The night parse writes each complete game's day to data/fetch/game_checks.json on the Acer; the fetcher plans the games checked longest ago first (BGF_GAMES_EVERY_DAYS, default 2). A game not planned that day keeps its ads as they are."
