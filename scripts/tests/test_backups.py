@@ -1,0 +1,118 @@
+"""The nightly backup script (k8s/apps/backups/backups.yaml), run whole on made-up folders:
+python -m pytest scripts/tests/test_backups.py"""
+import datetime, json, pathlib, re, sqlite3, subprocess, sys
+
+import pytest
+import yaml
+
+MANIFEST = pathlib.Path(__file__).parents[2] / "k8s/apps/backups/backups.yaml"
+START = datetime.date(2026, 1, 1)
+
+
+def day(n): return str(START + datetime.timedelta(days=n))
+
+
+def make_db(path, rows=2000):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    c = sqlite3.connect(path)
+    c.execute("create table t (id integer primary key, x text)")
+    c.executemany("insert into t (x) values (?)", [("row " * 20,)] * rows)
+    c.commit(); c.close()
+
+
+@pytest.fixture
+def box(tmp_path):
+    """The mounts of both CronJobs under one temporary folder, and run(mode, day number)."""
+    src = tmp_path / "src"
+    apps = src / "apps"
+    for db in ("cat-weight/cat_data.db", "boardxplorer/db.sqlite3", "boardgamefinder/data/Games.db",
+               "bg-taste-match/bgtaste.db"):
+        make_db(apps / db)
+    make_db(src / "freemotion-hub/hub.db")
+    for f in ("apps/unmatched/a.json", "apps/bg-taste-match/captions/a.txt", "apps/email-remove/a.txt",
+              "apps/frigate/config/config.yml", "apps/cat-monitor/a.txt", "fm-data/data/freemotion-submissions.tsv",
+              "fm-data/data/applications.md", "fm-data/config/a.yml", "fm-home/.gitconfig", "tracking-data/a.json",
+              "k3s-token"):
+        (src / f).parent.mkdir(parents=True, exist_ok=True)
+        (src / f).write_text("made up\n")
+    for d in ("src/k3s-storage", "src/k3s-snapshots", "textfile", "backup", "private", "local"):
+        (tmp_path / d).mkdir(parents=True, exist_ok=True)
+    docs = yaml.safe_load_all(MANIFEST.read_text(encoding="utf-8"))
+    code = next(d for d in docs if d["kind"] == "ConfigMap")["data"]["backup.py"]
+    code = re.sub(r'(?<=")/(backup|private|local|src|textfile)\b', lambda m: f"{tmp_path}/{m[1]}", code)
+    script = tmp_path / "backup.py"
+
+    def run(mode, n):
+        for old in (src / "k3s-snapshots").iterdir(): old.unlink()
+        (src / f"k3s-snapshots/etcd-snapshot-{n}").write_bytes(b"s" * 50000)   # a new name every night
+        script.write_text(re.sub(r"(?m)^DAY = .*$", f'DAY = "{day(n)}"', code), encoding="utf-8")
+        r = subprocess.run([sys.executable, str(script), mode], capture_output=True, text=True)
+        assert "failed" in r.stdout, r.stderr   # it got to its last line
+        return r.returncode, json.loads(r.stdout.splitlines()[-1])["failed"], r.stdout
+    run.root, run.src = tmp_path, src
+    return run
+
+
+def nights(folder): return sorted(p.name for p in folder.iterdir() if p.is_dir())
+
+
+def good(folder): return sorted(p.parent.name for p in folder.glob("*/good.json"))
+
+
+def test_a_week_of_emptied_databases_keeps_every_good_night(box):
+    acer = box.root / "backup/acer"
+    for n in range(8): assert box("server", n)[0] == 0 and box("acer", n)[0] == 0
+    seven = [day(n) for n in range(1, 8)]
+    for place in ("backup/acer", "backup/server", "private", "local/server"):
+        assert nights(box.root / place) == good(box.root / place) == seven, place
+    make_db(box.src / "apps/cat-weight/cat_data.db", rows=0)   # opens, passes its check, and is empty
+    for n in range(8, 18):
+        code, failed, out = box("acer", n)
+        assert code == 1 and failed == ["Acer night checked"], out
+        assert "cat-weight/cat_data.db" in out
+    assert good(acer) == seven
+    assert nights(acer) == seven + [day(n) for n in range(11, 18)]   # and only the newest 7 bad ones
+
+
+def test_nothing_is_deleted_before_seven_good_nights(box):
+    old = box.root / "backup/acer"
+    for n in range(10): make_db(old / day(n) / "cat-weight/cat_data.db")   # nights from before the marks
+    for n in range(10, 17):
+        assert len(nights(old)) == n
+        assert box("acer", n)[1] == ["Acer night checked"] or n >= 10
+    assert len(good(old)) == 7 and len(nights(old)) == 14
+
+
+def test_first_marked_night_is_compared_with_the_one_before(box):
+    make_db(box.root / "backup/acer" / day(0) / "cat-weight/cat_data.db", rows=9000)
+    code, failed, out = box("acer", 1)
+    assert code == 1 and "Acer night checked" in failed and good(box.root / "backup/acer") == []
+
+
+def test_rows_deleted_without_a_vacuum_are_seen_and_can_be_accepted(box):
+    acer = box.root / "backup/acer"
+    box("server", 0); assert box("acer", 0)[0] == 0
+    c = sqlite3.connect(box.src / "apps/boardxplorer/db.sqlite3"); c.execute("delete from t"); c.commit(); c.close()
+    box("server", 1); assert box("acer", 1)[0] == 1
+    (acer / "accept-change").touch()
+    box("server", 2); assert box("acer", 2)[0] == 0
+    assert good(acer) == [day(0), day(2)] and not (acer / "accept-change").exists()
+
+
+def test_an_empty_folder_is_not_a_backup(box):
+    (box.src / "tracking-data/a.json").unlink()
+    code, failed, out = box("server", 0)
+    assert code == 1 and failed == ["server night checked"] and "no files in it" in out
+    assert good(box.root / "backup/server") == [] and good(box.root / "private") == [day(0)]
+    code, failed, out = box("acer", 0)   # the Acer keeps a copy of it, not marked good
+    assert code == 1 and failed == [f"server night {day(0)} checked on the Acer"]
+    assert nights(box.root / "local/server") == [day(0)] and good(box.root / "local/server") == []
+
+
+def test_a_broken_database_fails_the_night(box):
+    db = box.src / "apps/boardgamefinder/data/Games.db"
+    box("server", 0); assert box("acer", 0)[0] == 0
+    raw = bytearray(db.read_bytes()); raw[8192:12288] = b"\xff" * 4096; db.write_bytes(raw)
+    box("server", 1); assert box("acer", 1)[0] == 1
+    assert good(box.root / "backup/acer") == [day(0)]

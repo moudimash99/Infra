@@ -4,7 +4,13 @@
 #    all writes as uid 1000), then the server's latest night copied onto the Acer's own disk,
 #    /var/backups/nightly/server/<day>.
 # So each machine's data lives on both. SQLite files are copied with SQLite's backup API (safe while the app writes,
-# WAL included), never with cp; other files are tar.gz. The last 7 nights are kept in each place.
+# WAL included), never with cp; other files are tar.gz.
+# Kept in each place: the last 7 GOOD nights. After copying, every copy is read back (databases: integrity_check and at
+# least one table; tar.gz: read to the end and not empty) and its size compared with the last good night's. Only a night
+# where all of that passed gets a good.json; otherwise the job fails (alert BackupsMissed) and names the copy. Nothing
+# is deleted until 7 good nights exist; then older good ones go, and all but the newest 7 nights that aren't good.
+# When something shrank or went away on purpose (a cleaned-up table, a retired app), accept it once:
+# touch accept-change in that place's folder (e.g. /srv/backups/nightly/server/accept-change); the next run uses it up.
 # Private: the email archiver's files (email text) are in these copies. Folders 700, files 600, owned by uid 1000
 # (moudimash99), never in a repo or anywhere public. The driver logins and the k3s snapshot + token go only to
 # /srv/backups/server-only/<day> on the server (not exported, not copied to the Acer): NFS trusts the uid a client
@@ -29,10 +35,13 @@ metadata:
   namespace: apps
 data:
   backup.py: |
-    import datetime, fnmatch, hashlib, io, json, os, shutil, sqlite3, sys, tarfile, time, traceback
+    import datetime, fnmatch, gzip, hashlib, io, json, os, shutil, sqlite3, sys, tarfile, time, traceback
     MODE = sys.argv[1]                       # server | acer
     DAY = datetime.datetime.now().strftime("%Y-%m-%d")
-    KEEP = 7
+    KEEP = 7                                 # good nights
+    GOOD = "good.json"                       # in a night's folder once every copy in it passed: {item: bytes}
+    ACCEPT = "accept-change"                 # made by hand next to the nights: take the next size change as intended
+    SHRUNK, SMALL = 0.5, 16384               # under half the last good size = collapsed; tiny files may vary
     errors, done = [], []
 
     def secure(path):
@@ -83,12 +92,93 @@ data:
         except Exception as e:
             errors.append(name); print("FAIL ", name, "-", e, flush=True); traceback.print_exc()
 
+    def nights_in(folder):
+        if not os.path.isdir(folder): return []
+        return sorted(d for d in os.listdir(folder) if len(d) == 10 and d[4] == "-")
+
+    def is_good(night): return os.path.exists(f"{night}/{GOOD}")
+
+    def unmark(night):
+        # Before a night is written (again): its old mark says nothing about the new copies.
+        if is_good(night): os.remove(f"{night}/{GOOD}")
+
+    def copy_size(path, check):
+        # Bytes in one copy; with check, only if it can be read back. A database counts its pages in use, so rows
+        # deleted without a vacuum show and a vacuum alone doesn't.
+        if path.endswith((".db", ".sqlite3")):
+            c = sqlite3.connect(f"file:{path}?immutable=1", uri=True)
+            try:
+                if check:
+                    said = c.execute("pragma integrity_check(1)").fetchone()[0]
+                    if said != "ok": raise RuntimeError(f"integrity_check: {said}")
+                    if not c.execute("select count(*) from sqlite_master where type = 'table'").fetchone()[0]:
+                        raise RuntimeError("the database has no tables")
+                pages, free, size = (c.execute(f"pragma {x}").fetchone()[0]
+                                     for x in ("page_count", "freelist_count", "page_size"))
+                return (pages - free) * size
+            finally: c.close()
+        if check and path.endswith(".tar.gz"):
+            with gzip.open(path) as g:
+                with tarfile.open(fileobj=g, mode="r|") as t: files = sum(1 for m in t if m.isfile())
+                while g.read(1 << 20): pass   # to the end, so gzip checks its checksum
+            if not files: raise RuntimeError("the archive has no files in it")
+        if not os.path.getsize(path): raise RuntimeError("empty file")
+        return os.path.getsize(path)
+
+    def copy_sizes(night, check=True):
+        sizes, bad = {}, []
+        for root, _, files in os.walk(night):
+            for n in sorted(files):
+                p = os.path.join(root, n); rel = os.path.relpath(p, night)
+                if rel == GOOD or n.endswith(("-wal", "-shm", "-journal", ".part")): continue
+                # The k3s snapshot has another name every night.
+                item = "k3s/snapshot" if rel.startswith("k3s/") and rel != "k3s/token" else rel
+                try: sizes[item] = max(copy_size(p, check), sizes.get(item, 0))
+                except Exception as e: bad.append(f"{rel}: {e}")
+        return sizes, bad
+
+    def check_night(folder, day, same_as=None):
+        # Reads every copy of the night back, compares it with the last good night (or, for the Acer's copy of a
+        # server night, with that night's own good.json) and marks the night good, or fails naming what is wrong.
+        night = f"{folder}/{day}"
+        sizes, bad = copy_sizes(night)
+        if not sizes and not bad: bad.append("no copies in it")
+        changed = []
+        if same_as is not None:
+            bad += [f"{i}: not the same size as on the server" for i in sorted(set(sizes) | set(same_as))
+                    if sizes.get(i) != same_as.get(i)]
+        else:
+            earlier = [d for d in nights_in(folder) if d < day]
+            last = next((d for d in reversed(earlier) if is_good(f"{folder}/{d}")), None)
+            if last:
+                with open(f"{folder}/{last}/{GOOD}") as f: before = json.load(f)["copies"]
+            else:   # none marked yet (nights from before the marks): the newest one's sizes, unchecked
+                last = earlier[-1] if earlier else None
+                before = copy_sizes(f"{folder}/{last}", check=False)[0] if last else {}
+            broken = {b.split(": ")[0] for b in bad}
+            for i, was in sorted(before.items()):
+                if i in broken: continue
+                if i not in sizes: changed.append(f"{i}: missing, it was in the {last} copy")
+                elif was > SMALL and sizes[i] < was * SHRUNK:
+                    changed.append(f"{i}: {sizes[i]} bytes, {was} in the {last} copy")
+            if changed and not bad and not errors and os.path.exists(f"{folder}/{ACCEPT}"):
+                print("accepted by hand:", "; ".join(changed), flush=True)
+                os.remove(f"{folder}/{ACCEPT}"); changed = []
+        if bad or changed: raise RuntimeError("; ".join(bad + changed))
+        if errors: raise RuntimeError("not marked good, these steps failed: " + ", ".join(errors))
+        with open(f"{night}/{GOOD}.part", "w") as f: json.dump({"day": day, "copies": sizes}, f, indent=1)
+        os.replace(f"{night}/{GOOD}.part", f"{night}/{GOOD}")
+
     def prune(folder):
         if not os.path.isdir(folder): return
         os.chmod(folder, 0o700)
         if os.geteuid() == 0: os.lchown(folder, 1000, 1000)
-        days = sorted(d for d in os.listdir(folder) if len(d) == 10 and d[4] == "-")
-        for d in days[:-KEEP]:
+        days = nights_in(folder)
+        good = [d for d in days if is_good(f"{folder}/{d}")]
+        rest = [d for d in days if d not in good]
+        print(f"{folder}: {len(good)} good nights, {len(rest)} others", flush=True)
+        if len(good) < KEEP: return   # never delete anything until 7 good nights are there
+        for d in good[:-KEEP] + rest[:-KEEP]:
             shutil.rmtree(os.path.join(folder, d), ignore_errors=True); print("pruned", folder, d)
 
     # Free Motion's records (fm-data, written all day by the rounds). Only fm-data's data/ and config/ are mounted, so
@@ -190,10 +280,10 @@ data:
         backup_stamp("freemotion-records", "acer", man["taken"])
 
     if MODE == "server":
-        out = f"/backup/server/{DAY}"; os.makedirs(out, exist_ok=True)
+        out = f"/backup/server/{DAY}"; os.makedirs(out, exist_ok=True); unmark(out)
         # The driver logins and the k3s snapshot + token (which together open every Secret) stay on the server, out of
         # the NFS export: NFS trusts the uid a client claims, and every pod on the Acer reaches the server's port 2049.
-        priv = f"/private/{DAY}"; os.makedirs(priv, exist_ok=True)
+        priv = f"/private/{DAY}"; os.makedirs(priv, exist_ok=True); unmark(priv)
         step("freemotion-hub hub.db", sqlite_copy, "/src/freemotion-hub/hub.db", f"{out}/freemotion-hub/hub.db")
         earlier = [f"/backup/server/{d}" for d in sorted(os.listdir("/backup/server")) if len(d) == 10 and d < DAY]
         step("freemotion records (ledger, tracker, ...)", fm_records, out, earlier)
@@ -220,11 +310,17 @@ data:
         if snaps:
             step("k3s latest etcd snapshot (server only)", file_copy, f"/src/k3s-snapshots/{snaps[-1]}", f"{priv}/k3s/{snaps[-1]}")
         step("k3s server token (server only)", file_copy, "/src/k3s-token", f"{priv}/k3s/token")
+        failed = list(errors)
+        step("server night checked", check_night, "/backup/server", DAY)
+        # Judged on its own: a broken copy in the other folder doesn't make this one bad, a failed step does.
+        errors, both = failed, errors
+        step("server-only night checked", check_night, "/private", DAY)
+        errors = both + [e for e in errors if e not in both]
         secure(out); prune("/backup/server")
         secure(priv); prune("/private")
 
     elif MODE == "acer":
-        out = f"/backup/acer/{DAY}"; os.makedirs(out, exist_ok=True)
+        out = f"/backup/acer/{DAY}"; os.makedirs(out, exist_ok=True); unmark(out)
         a = "/src/apps"
         step("cat-weight", sqlite_copy, f"{a}/cat-weight/cat_data.db", f"{out}/cat-weight/cat_data.db")
         step("boardxplorer", sqlite_copy, f"{a}/boardxplorer/db.sqlite3", f"{out}/boardxplorer/db.sqlite3")
@@ -252,17 +348,28 @@ data:
                 step(f"frigate {db}", sqlite_copy, f"{a}/frigate/config/{db}", f"{out}/frigate/{db}")
         step("cat-monitor reports", tar_copy, f"{out}/cat-monitor.tar.gz", [(f"{a}/cat-monitor", "cat-monitor")],
              exclude=("/code", "__pycache__", ".pt", ".onnx"))
+        step("Acer night checked", check_night, "/backup/acer", DAY)
         secure(out); prune("/backup/acer")
         # The server's latest night, onto the Acer's own disk.
         nights = sorted(d for d in os.listdir("/backup/server") if len(d) == 10) if os.path.isdir("/backup/server") else []
         if nights:
             dst = f"/local/server/{nights[-1]}"
             def pull():
+                part = f"{dst}.part"   # swapped in when whole, so a copy cut short doesn't cost the one there
+                if os.path.exists(part): shutil.rmtree(part)
+                shutil.copytree(f"/backup/server/{nights[-1]}", part); unmark(part); secure(part)
                 if os.path.exists(dst): shutil.rmtree(dst)
-                shutil.copytree(f"/backup/server/{nights[-1]}", dst); secure(dst)
+                os.rename(part, dst)
+            def check_pulled():
+                if not is_good(f"/backup/server/{nights[-1]}"): raise RuntimeError("the server's night isn't marked good")
+                with open(f"/backup/server/{nights[-1]}/{GOOD}") as f: check_night("/local/server", nights[-1], json.load(f)["copies"])
+                secure(dst)
             step(f"server night {nights[-1]} copied to the Acer", pull)
             if f"server night {nights[-1]} copied to the Acer" in done:
                 step("freemotion records checked on the Acer", fm_check_copy, dst)
+                before, errors = errors, [e for e in errors if e.startswith("freemotion records checked")]
+                step(f"server night {nights[-1]} checked on the Acer", check_pulled)
+                errors = before + [e for e in errors if e not in before]
             prune("/local/server")
         else:
             errors.append("no server night to copy"); print("FAIL  no server night to copy")
