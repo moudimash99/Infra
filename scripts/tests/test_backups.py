@@ -209,3 +209,25 @@ def test_accept_change_does_not_wait_for_a_later_collapse(box):
     assert not (acer / "accept-change").exists()
     make_db(box.src / "apps/bg-taste-match/bgtaste.db", rows=0)
     box("server", 2); assert box("acer", 2)[1] == ["Acer night checked"]
+
+
+def test_a_source_that_is_rightly_empty_can_be_accepted_once(box):
+    server, acer = box.root / "backup/server", box.root / "backup/acer"
+    (box.src / "tracking-data/a.json").unlink()
+    (box.src / "apps/lab").mkdir(); c = sqlite3.connect(box.src / "apps/lab/lab.db"); c.execute("pragma user_version=1"); c.close()
+    assert "personal-website-tracking-data.tar.gz: no files in it" in box("server", 0)[2]
+    assert "lab/lab.db: no tables in it" in box("acer", 0)[2]
+    assert good(server) == good(acer) == []
+    for place in (server, acer): (place / "accept-change").touch()
+    for n in range(1, 4): assert box("server", n)[0] == 0 and box("acer", n)[0] == 0
+    assert good(server) == good(acer) == good(box.root / "local/server") == [day(n) for n in range(1, 4)]
+    make_db(box.src / "apps/lab/lab.db"); box("server", 4); assert box("acer", 4)[0] == 0   # filled: fine
+    make_db(box.src / "apps/bg-taste-match/bgtaste.db", rows=0)   # another one emptied: still refused
+    box("server", 5); assert box("acer", 5)[1] == ["Acer night checked"]
+
+
+def test_frigates_own_clean_up_does_not_stop_good_nights(box):
+    db = box.src / "apps/frigate/config/frigate.db"; make_db(db, rows=9000)
+    box("server", 0); assert box("acer", 0)[0] == 0
+    make_db(db, rows=900); box("server", 1); assert box("acer", 1)[0] == 0
+    db.unlink(); box("server", 2); assert "frigate/frigate.db: missing" in box("acer", 2)[2]

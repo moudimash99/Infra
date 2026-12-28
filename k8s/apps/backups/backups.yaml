@@ -11,7 +11,8 @@
 # night is deleted until there are more than 7; then older good ones go, and all but the newest 7 nights that aren't
 # good. Before that at most 14 nights that aren't good are kept (the oldest of them stays until there is a good one). With
 # less than two nights' room left on the disk, the oldest that aren't good go first.
-# When something shrank or went away on purpose (a cleaned-up table, a retired app), accept it once:
+# When something shrank, went away or is empty on purpose (a cleaned-up table, a retired app, a folder or a new app's
+# database with nothing in it yet), accept it once:
 # touch accept-change in that place's folder (e.g. /srv/backups/nightly/server/accept-change), after the change; the next good night uses it up.
 # Private: the email archiver's files (email text) are in these copies. Folders 700, files 600, owned by uid 1000
 # (moudimash99), never in a repo or anywhere public. The driver logins and the k3s snapshot + token go only to
@@ -46,6 +47,7 @@ data:
     GOOD = "good.json"                       # in a night's folder once every copy in it passed: {item: bytes}
     ACCEPT = "accept-change"                 # made by hand next to the nights: take the next size change as intended
     SHRUNK, SMALL = 0.5, 16384               # under half the last good size = collapsed; tiny files may vary
+    SHRINKS = ("frigate/frigate.db",)        # its own clean-up of old recordings may halve it: any size will do
     errors, done = [], []
 
     def secure(path):
@@ -107,7 +109,7 @@ data:
         if is_good(night): os.remove(f"{night}/{GOOD}")
 
     def copy_size(path, check):
-        # Bytes in one copy; with check, only if it can be read back. A database counts its pages in use, so rows
+        # Bytes in one copy; with check, only if it can be read back, and 0 if nothing is in it. A database counts its pages in use, so rows
         # deleted without a vacuum show and a vacuum alone doesn't.
         if path.endswith((".db", ".sqlite3")):
             c = sqlite3.connect(f"file:{path}?immutable=1", uri=True)
@@ -116,7 +118,7 @@ data:
                     said = c.execute("pragma integrity_check(1)").fetchone()[0]
                     if said != "ok": raise RuntimeError(f"integrity_check: {said}")
                     if not c.execute("select count(*) from sqlite_master where type = 'table'").fetchone()[0]:
-                        raise RuntimeError("the database has no tables")
+                        return 0
                 pages, free, size = (c.execute(f"pragma {x}").fetchone()[0]
                                      for x in ("page_count", "freelist_count", "page_size"))
                 return (pages - free) * size
@@ -125,7 +127,7 @@ data:
             with gzip.open(path) as g:
                 with tarfile.open(fileobj=g, mode="r|") as t: files = sum(1 for m in t if m.isfile())
                 while g.read(1 << 20): pass   # to the end, so gzip checks its checksum
-            if not files: raise RuntimeError("the archive has no files in it")
+            if not files: return 0
         if not os.path.getsize(path): raise RuntimeError("empty file")
         return os.path.getsize(path)
 
@@ -156,15 +158,18 @@ data:
             last = next((d for d in reversed(earlier) if is_good(f"{folder}/{d}")), None)
             if last:
                 with open(f"{folder}/{last}/{GOOD}") as f: before = json.load(f)["copies"]
+                fine = [i for i, was in before.items() if not was]   # taken as empty by hand before
             else:   # none marked yet: the oldest one's sizes, unchecked. Not the newest: that may be last night's bad one
                 last = earlier[0] if earlier else None
-                before = copy_sizes(f"{folder}/{last}", check=False)[0] if last else {}
+                before, fine = copy_sizes(f"{folder}/{last}", check=False)[0] if last else {}, []
             broken = {b.split(": ")[0] for b in bad}
             for i, was in sorted(before.items()):
                 if i in broken: continue
                 if i not in sizes: changed.append(f"{i}: missing, it was in the {last} copy")
-                elif was > SMALL and sizes[i] < was * SHRUNK:
+                elif was > SMALL and 0 < sizes[i] < was * SHRUNK and i not in SHRINKS:
                     changed.append(f"{i}: {sizes[i]} bytes, {was} in the {last} copy")
+            changed += [f"{i}: no {'files' if i.endswith('.tar.gz') else 'tables'} in it"
+                        for i in sorted(sizes) if not sizes[i] and i not in fine]
             if changed and not bad and not errors and os.path.exists(f"{folder}/{ACCEPT}"):
                 print("accepted by hand:", "; ".join(changed), flush=True)
                 changed = []
