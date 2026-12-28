@@ -428,7 +428,8 @@ A restore also needs `/var/lib/rancher/k3s/server/token`.
 is copied onto the other. `backup-server` (02:40) writes the server's data to `/srv/backups/nightly/server/<day>`;
 `backup-acer` (03:20) writes the Acer's to `/srv/backups/nightly/acer/<day>` over NFS, then copies the server's latest
 night to the Acer's `/var/backups/nightly/server/<day>`. SQLite is copied with its backup API, the last 7 good nights are kept
-(a night is good, and gets a `good.json`, when every copy in it reads back and none collapsed in size), and
+(a night is good, and gets a `good.json`, when every copy in it reads back and none collapsed in size) plus at most 14
+others, and
 the copies hold email text (700/600, uid 1000; the driver logins and the k3s snapshot and token stay in the
 server-only `/srv/backups/server-only/<day>`, because any pod on the Acer can reach the NFS export). Restore: scale the app to 0,
 delete the old database's `-wal` and `-shm` files if they are there (left there, SQLite plays the old `-wal` over the restored file and breaks

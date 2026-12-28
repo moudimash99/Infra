@@ -129,8 +129,8 @@ data:
         else: unmark(night)
 
     def copy_size(path, check):
-        # Bytes in one copy; with check, only if it can be read back, and 0 if nothing is in it. A database counts its pages in use, so rows
-        # deleted without a vacuum show and a vacuum alone doesn't.
+        # Bytes in one copy; with check, only if it can be read back, and 0 if nothing is in it. A database counts its
+        # pages in use, so rows deleted without a vacuum show and a vacuum alone doesn't.
         if path.endswith((".db", ".sqlite3")):
             c = sqlite3.connect(f"file:{path}?immutable=1", uri=True)
             try:
@@ -327,7 +327,8 @@ data:
         backup_stamp("freemotion-records", "acer", man["taken"])
 
     for place in ("/backup/server", "/private") if MODE == "server" else ("/backup/acer", "/local/server"):
-        make_room(place)
+        try: make_room(place)
+        except OSError as e: print("couldn't look for room in", place, "-", e, flush=True)   # the backup still runs
 
     if MODE == "server":
         out = f"/backup/server/{DAY}"; begin(out)

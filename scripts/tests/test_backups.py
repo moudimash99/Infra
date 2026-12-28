@@ -283,3 +283,9 @@ def test_a_copy_cut_short_does_not_stay_on_the_acer(box):
     make_db(local / f"{day(0)}.part" / "freemotion-hub/hub.db")
     box("server", 1); assert box("acer", 1)[0] == 0
     assert nights(local) == [day(1)]
+
+
+def test_an_old_night_that_can_t_be_read_does_not_stop_the_backup(box):
+    old = box.root / "backup/acer" / day(0); old.mkdir()
+    (old / "cat-weight.tar.gz").symlink_to("gone")   # its size can't be read, like a file on a damaged disk
+    box("server", 1); assert box("acer", 1)[0] == 0
