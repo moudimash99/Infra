@@ -156,8 +156,8 @@ data:
             last = next((d for d in reversed(earlier) if is_good(f"{folder}/{d}")), None)
             if last:
                 with open(f"{folder}/{last}/{GOOD}") as f: before = json.load(f)["copies"]
-            else:   # none marked yet (nights from before the marks): the newest one's sizes, unchecked
-                last = earlier[-1] if earlier else None
+            else:   # none marked yet: the oldest one's sizes, unchecked. Not the newest: that may be last night's bad one
+                last = earlier[0] if earlier else None
                 before = copy_sizes(f"{folder}/{last}", check=False)[0] if last else {}
             broken = {b.split(": ")[0] for b in bad}
             for i, was in sorted(before.items()):

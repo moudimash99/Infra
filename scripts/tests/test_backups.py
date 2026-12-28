@@ -187,3 +187,15 @@ def test_no_good_night_goes_to_make_room(box):
         box("acer", n, 0)   # not a byte left
         assert good(acer) == seven
     assert nights(acer) == seven + [day(10), day(11)]
+
+
+def test_an_emptied_database_never_becomes_good_by_waiting(box):
+    acer = box.root / "backup/acer"
+    for n in range(3): make_db(acer / day(n) / "cat-weight/cat_data.db")   # from before the marks
+    make_db(box.src / "apps/cat-weight/cat_data.db", rows=0)
+    for n in range(3, 23):
+        code, failed, out = box("acer", n)
+        assert "Acer night checked" in failed and f"in the {day(0)} copy" in out
+    assert good(acer) == [] and day(0) in nights(acer)
+    (acer / "accept-change").touch(); box("acer", 23)
+    assert good(acer) == [day(23)]
