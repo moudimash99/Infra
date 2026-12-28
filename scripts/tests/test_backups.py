@@ -21,6 +21,12 @@ def make_db(path, rows=2000):
     c.commit(); c.close()
 
 
+SMALL_DISK = """import os, shutil, types
+shutil.disk_usage = lambda _: types.SimpleNamespace(free={room} - sum(
+    os.path.getsize(os.path.join(r, f)) for r, _, files in os.walk("{folder}") for f in files))
+"""
+
+
 @pytest.fixture
 def box(tmp_path):
     """The mounts of both CronJobs under one temporary folder, and run(mode, day number)."""
@@ -43,10 +49,11 @@ def box(tmp_path):
     code = re.sub(r'(?<=")/(backup|private|local|src|textfile)\b', lambda m: f"{tmp_path}/{m[1]}", code)
     script = tmp_path / "backup.py"
 
-    def run(mode, n):
+    def run(mode, n, room=None):   # room: the disk is this many bytes, for the nights in backup/acer
         for old in (src / "k3s-snapshots").iterdir(): old.unlink()
         (src / f"k3s-snapshots/etcd-snapshot-{n}").write_bytes(b"s" * 50000)   # a new name every night
-        script.write_text(re.sub(r"(?m)^DAY = .*$", f'DAY = "{day(n)}"', code), encoding="utf-8")
+        disk = "" if room is None else SMALL_DISK.format(folder=tmp_path / "backup/acer", room=room)
+        script.write_text(disk + re.sub(r"(?m)^DAY = .*$", f'DAY = "{day(n)}"', code), encoding="utf-8")
         r = subprocess.run([sys.executable, str(script), mode], capture_output=True, text=True)
         assert "failed" in r.stdout, r.stderr   # it got to its last line
         return r.returncode, json.loads(r.stdout.splitlines()[-1])["failed"], r.stdout
@@ -147,3 +154,36 @@ def test_the_written_restore_works_over_a_stopped_app(box, tmp_path):
     c = sqlite3.connect(live)
     assert c.execute("pragma integrity_check").fetchone() == ("ok",)
     assert c.execute("select count(*) from t").fetchone() == want
+
+
+def used(folder): return sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())
+
+
+def test_a_copy_that_always_fails_keeps_at_most_14_nights(box):
+    acer = box.root / "backup/acer"
+    make_db(acer / day(0) / "cat-weight/cat_data.db")   # from before the marks
+    (box.src / "apps/boardxplorer/db.sqlite3").unlink()
+    for n in range(1, 26): assert "boardxplorer" in box("acer", n)[1]
+    assert good(acer) == [] and nights(acer) == [day(0)] + [day(n) for n in range(13, 26)]
+
+
+def test_seven_good_nights_are_reached_with_room_for_five_more(box):
+    acer = box.root / "backup/acer"
+    for n in range(7): box("acer", n)
+    for f in acer.glob("*/good.json"): f.unlink()   # from before the marks
+    room = used(acer) // 7 * 12
+    for n in range(7, 21):
+        had = good(acer); box("acer", n, room)
+        assert used(acer) <= room and set(had) - set(good(acer)) <= set(had[:-6])
+    assert good(acer) == [day(n) for n in range(14, 21)]
+
+
+def test_no_good_night_goes_to_make_room(box):
+    acer = box.root / "backup/acer"
+    for n in range(7): box("acer", n)
+    seven = good(acer); assert len(seven) == 7
+    (box.src / "apps/boardxplorer/db.sqlite3").unlink()
+    for n in range(7, 12):
+        box("acer", n, 0)   # not a byte left
+        assert good(acer) == seven
+    assert nights(acer) == seven + [day(10), day(11)]

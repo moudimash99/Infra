@@ -7,8 +7,10 @@
 # WAL included), never with cp; other files are tar.gz.
 # Kept in each place: the last 7 GOOD nights. After copying, every copy is read back (databases: integrity_check and at
 # least one table; tar.gz: read to the end and not empty) and its size compared with the last good night's. Only a night
-# where all of that passed gets a good.json; otherwise the job fails (alert BackupsMissed) and names the copy. Nothing
-# is deleted until 7 good nights exist; then older good ones go, and all but the newest 7 nights that aren't good.
+# where all of that passed gets a good.json; otherwise the job fails (alert BackupsMissed) and names the copy. No good
+# night is deleted until there are more than 7; then older good ones go, and all but the newest 7 nights that aren't
+# good. Before that at most 14 nights that aren't good are kept (the oldest of them stays until there is a good one). With
+# less than two nights' room left on the disk, the oldest that aren't good go first.
 # When something shrank or went away on purpose (a cleaned-up table, a retired app), accept it once:
 # touch accept-change in that place's folder (e.g. /srv/backups/nightly/server/accept-change); the next run uses it up.
 # Private: the email archiver's files (email text) are in these copies. Folders 700, files 600, owned by uid 1000
@@ -40,6 +42,7 @@ data:
     MODE = sys.argv[1]                       # server | acer
     DAY = datetime.datetime.now().strftime("%Y-%m-%d")
     KEEP = 7                                 # good nights
+    UNMARKED = 14                            # and at most this many others while there are fewer good ones than that
     GOOD = "good.json"                       # in a night's folder once every copy in it passed: {item: bytes}
     ACCEPT = "accept-change"                 # made by hand next to the nights: take the next size change as intended
     SHRUNK, SMALL = 0.5, 16384               # under half the last good size = collapsed; tiny files may vary
@@ -178,9 +181,23 @@ data:
         good = [d for d in days if is_good(f"{folder}/{d}")]
         rest = [d for d in days if d not in good]
         print(f"{folder}: {len(good)} good nights, {len(rest)} others", flush=True)
-        if len(good) < KEEP: return   # never delete anything until 7 good nights are there
-        for d in good[:-KEEP] + rest[:-KEEP]:
+        if len(good) < KEEP:   # no good night goes until there are more than 7
+            first = 0 if good else 1   # without a good night yet, the oldest one stays too
+            drop = rest[first:first - UNMARKED]
+        else: drop = good[:-KEEP] + rest[:-KEEP]
+        for d in drop:
             shutil.rmtree(os.path.join(folder, d), ignore_errors=True); print("pruned", folder, d)
+
+    def make_room(folder):
+        # Before copying: with less than two nights' room left on the disk, the oldest unmarked nights go. Never a good
+        # night, nor the newest unmarked one, nor the oldest one while there is no good night.
+        nights = [f"{folder}/{d}" for d in nights_in(folder) if d < DAY]
+        rest = [n for n in nights if not is_good(n)]
+        size = max([sum(os.path.getsize(os.path.join(r, f)) for r, _, files in os.walk(n) for f in files)
+                    for n in nights], default=0)
+        old = rest[:-1] if len(rest) < len(nights) else rest[1:-1]
+        while old and shutil.disk_usage(folder).free < 2 * size:
+            shutil.rmtree(old[0], ignore_errors=True); print("little room left, removed", old.pop(0), flush=True)
 
     # Free Motion's records (fm-data, written all day by the rounds). Only fm-data's data/ and config/ are mounted, so
     # its .env never is, and only the files directly in data/, in data/lessons-weekly and in config/ are read: the site
@@ -279,6 +296,9 @@ data:
         if bad or LEDGER not in seen or len(seen) != len(man["files"]):
             raise RuntimeError(f"the copy differs from its manifest ({len(bad)} files, e.g. {bad[:3]})")
         backup_stamp("freemotion-records", "acer", man["taken"])
+
+    for place in ("/backup/server", "/private") if MODE == "server" else ("/backup/acer", "/local/server"):
+        make_room(place)
 
     if MODE == "server":
         out = f"/backup/server/{DAY}"; os.makedirs(out, exist_ok=True); unmark(out)
