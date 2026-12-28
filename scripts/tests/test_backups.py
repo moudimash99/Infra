@@ -82,13 +82,16 @@ def test_a_week_of_emptied_databases_keeps_every_good_night(box):
     assert nights(acer) == seven + [day(n) for n in range(11, 18)]   # and only the newest 7 bad ones
 
 
-def test_nothing_is_deleted_before_seven_good_nights(box):
+def test_unmarked_nights_stay_until_there_are_seven_good_ones(box):
     old = box.root / "backup/acer"
     for n in range(10): make_db(old / day(n) / "cat-weight/cat_data.db")   # nights from before the marks
     for n in range(10, 17):
         assert len(nights(old)) == n   # all still there
         box("server", n); assert box("acer", n)[0] == 0
-    assert len(good(old)) == 7 and len(nights(old)) == 14
+    assert good(old) == nights(old) == [day(n) for n in range(10, 17)]   # older than the oldest good one: gone
+    (box.src / "apps/lab").mkdir(); box("acer", 17)
+    (box.src / "apps/boardxplorer/db.sqlite3").unlink(); box("acer", 18)
+    assert len(good(old)) == 7 and nights(old) == good(old) + [day(18)]   # a newer one stays
 
 
 def test_first_marked_night_is_compared_with_the_one_before(box):

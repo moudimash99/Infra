@@ -8,8 +8,8 @@
 # Kept in each place: the last 7 GOOD nights. After copying, every copy is read back (databases: integrity_check and at
 # least one table; tar.gz: read to the end and not empty) and its size compared with the last good night's. Only a night
 # where all of that passed gets a good.json; otherwise the job fails (alert BackupsMissed) and names the copy. No good
-# night is deleted until there are more than 7; then older good ones go, and all but the newest 7 nights that aren't
-# good. Before that at most 14 nights that aren't good are kept (the oldest of them stays until there is a good one). With
+# night is deleted until there are more than 7; then older ones go, good or not, and all but the newest 7 nights that
+# aren't good. Before that at most 14 nights that aren't good are kept (the oldest of them stays until there is a good one). With
 # less than two nights' room left on the disk, the oldest that aren't good go first.
 # When something shrank, went away or is empty on purpose (a cleaned-up table, a retired app, a folder or a new app's
 # database with nothing in it yet), accept it once:
@@ -201,7 +201,7 @@ data:
         if len(good) < KEEP:   # no good night goes until there are more than 7
             first = 0 if good else 1   # without a good night yet, the oldest one stays too
             drop = rest[first:first - UNMARKED]
-        else: drop = good[:-KEEP] + rest[:-KEEP]
+        else: drop = good[:-KEEP] + [d for d in rest if d < good[-KEEP] or d in rest[:-KEEP]]
         for d in drop:
             shutil.rmtree(os.path.join(folder, d), ignore_errors=True); print("pruned", folder, d)
 
