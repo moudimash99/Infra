@@ -12,7 +12,7 @@
 # good. Before that at most 14 nights that aren't good are kept (the oldest of them stays until there is a good one). With
 # less than two nights' room left on the disk, the oldest that aren't good go first.
 # When something shrank or went away on purpose (a cleaned-up table, a retired app), accept it once:
-# touch accept-change in that place's folder (e.g. /srv/backups/nightly/server/accept-change); the next run uses it up.
+# touch accept-change in that place's folder (e.g. /srv/backups/nightly/server/accept-change), after the change; the next good night uses it up.
 # Private: the email archiver's files (email text) are in these copies. Folders 700, files 600, owned by uid 1000
 # (moudimash99), never in a repo or anywhere public. The driver logins and the k3s snapshot + token go only to
 # /srv/backups/server-only/<day> on the server (not exported, not copied to the Acer): NFS trusts the uid a client
@@ -167,11 +167,13 @@ data:
                     changed.append(f"{i}: {sizes[i]} bytes, {was} in the {last} copy")
             if changed and not bad and not errors and os.path.exists(f"{folder}/{ACCEPT}"):
                 print("accepted by hand:", "; ".join(changed), flush=True)
-                os.remove(f"{folder}/{ACCEPT}"); changed = []
+                changed = []
         if bad or changed: raise RuntimeError("; ".join(bad + changed))
         if errors: raise RuntimeError("not marked good, these steps failed: " + ", ".join(errors))
         with open(f"{night}/{GOOD}.part", "w") as f: json.dump({"day": day, "copies": sizes}, f, indent=1)
         os.replace(f"{night}/{GOOD}.part", f"{night}/{GOOD}")
+        # Used up by every good night, changed or not: left there, it would let a later collapse through.
+        if same_as is None and os.path.exists(f"{folder}/{ACCEPT}"): os.remove(f"{folder}/{ACCEPT}")
 
     def prune(folder):
         if not os.path.isdir(folder): return

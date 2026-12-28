@@ -14,6 +14,6 @@
 - **Expect:** nights from before the merge have no mark, so nothing is deleted for the first 7 good nights: up to twice
   the disk space for that week, about 3 GB more on the server going by the sizes in `services.yaml` (more if nights keep failing before then). Check free space on both machines first.
 - **Something shrank or was retired on purpose:** `touch accept-change` in that place's folder
-  (e.g. `/srv/backups/nightly/server/accept-change`); the next run takes it as intended, once.
+  (e.g. `/srv/backups/nightly/server/accept-change`); the next good night uses it up.
 - **Next step:** look at how long the first real run takes. Reading every copy back is extra work, mostly over the
   network for the Acer, and a run is stopped after an hour.

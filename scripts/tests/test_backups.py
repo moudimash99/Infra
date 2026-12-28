@@ -199,3 +199,13 @@ def test_an_emptied_database_never_becomes_good_by_waiting(box):
     assert good(acer) == [] and day(0) in nights(acer)
     (acer / "accept-change").touch(); box("acer", 23)
     assert good(acer) == [day(23)]
+
+
+def test_accept_change_does_not_wait_for_a_later_collapse(box):
+    acer = box.root / "backup/acer"
+    box("server", 0); assert box("acer", 0)[0] == 0
+    (acer / "accept-change").touch()   # nothing changed
+    box("server", 1); assert box("acer", 1)[0] == 0
+    assert not (acer / "accept-change").exists()
+    make_db(box.src / "apps/bg-taste-match/bgtaste.db", rows=0)
+    box("server", 2); assert box("acer", 2)[1] == ["Acer night checked"]
