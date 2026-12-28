@@ -231,3 +231,25 @@ def test_frigates_own_clean_up_does_not_stop_good_nights(box):
     box("server", 0); assert box("acer", 0)[0] == 0
     make_db(db, rows=900); box("server", 1); assert box("acer", 1)[0] == 0
     db.unlink(); box("server", 2); assert "frigate/frigate.db: missing" in box("acer", 2)[2]
+
+
+def content(night): return {f: (f.stat().st_mtime_ns, f.read_bytes()) for f in night.rglob("*") if f.is_file()}
+
+
+def test_a_second_try_leaves_a_good_night_as_it_is(box):
+    server, private, acer, local = (box.root / x for x in ("backup/server", "private", "backup/acer", "local/server"))
+    box("server", 0); assert box("acer", 0)[0] == 0
+    login = box.src / "fm-home/.gitconfig"; login.unlink()   # only the server-only night is bad
+    cat = box.src / "apps/cat-weight/cat_data.db"; make_db(cat, rows=100); (acer / "accept-change").touch()
+    assert box("server", 1)[1] == ["server-only night checked"]
+    stamps = box.root / "textfile"; shutil.rmtree(stamps)   # the Acer's copy of the server's night can't be stamped
+    assert len(box("acer", 1)[1]) == 2
+    assert good(server) == good(acer) == [day(0), day(1)] and good(private) == good(local) == [day(0)]
+    before = content(server / day(1)), content(acer / day(1))
+    login.write_text("made up\n"); stamps.mkdir(); cat.unlink()   # a rewrite would now fail
+    assert box("server", 1)[0] == 0 and box("acer", 1)[0] == 0
+    assert (content(server / day(1)), content(acer / day(1))) == before
+    assert good(private) == good(local) == [day(0), day(1)]
+    before = content(private / day(1)), content(local / day(1))
+    assert box("server", 1)[0] == 0 and box("acer", 1)[0] == 0
+    assert (content(private / day(1)), content(local / day(1))) == before

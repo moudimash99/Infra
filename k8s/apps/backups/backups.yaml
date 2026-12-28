@@ -14,6 +14,7 @@
 # When something shrank, went away or is empty on purpose (a cleaned-up table, a retired app, a folder or a new app's
 # database with nothing in it yet), accept it once:
 # touch accept-change in that place's folder (e.g. /srv/backups/nightly/server/accept-change), after the change; the next good night uses it up.
+# A night that is good is not written again: a second run the same day leaves it (delete its good.json to make it anew).
 # Private: the email archiver's files (email text) are in these copies. Folders 700, files 600, owned by uid 1000
 # (moudimash99), never in a repo or anywhere public. The driver logins and the k3s snapshot + token go only to
 # /srv/backups/server-only/<day> on the server (not exported, not copied to the Acer): NFS trusts the uid a client
@@ -49,6 +50,7 @@ data:
     SHRUNK, SMALL = 0.5, 16384               # under half the last good size = collapsed; tiny files may vary
     SHRINKS = ("frigate/frigate.db",)        # its own clean-up of old recordings may halve it: any size will do
     errors, done = [], []
+    kept = []                                # tonight's folders that are good already (a second run): not touched again
 
     def secure(path):
         for root, dirs, files in os.walk(path):
@@ -93,6 +95,7 @@ data:
         shutil.copy2(src, dst)
 
     def step(name, fn, *a, **k):
+        if any(isinstance(x, str) and f"{x}/".startswith(f"{night}/") for x in a for night in kept): return
         try:
             fn(*a, **k); done.append(name); print("ok   ", name, flush=True)
         except Exception as e:
@@ -107,6 +110,12 @@ data:
     def unmark(night):
         # Before a night is written (again): its old mark says nothing about the new copies.
         if is_good(night): os.remove(f"{night}/{GOOD}")
+
+    def begin(night):
+        # A night that is good already (the job's second try after something else failed, a run by hand) is left as it
+        # is: written again, it would be lost if this run is cut short. To make it anew, delete its good.json first.
+        os.makedirs(night, exist_ok=True)
+        if is_good(night): kept.append(night); print("already good, left as it is:", night, flush=True)
 
     def copy_size(path, check):
         # Bytes in one copy; with check, only if it can be read back, and 0 if nothing is in it. A database counts its pages in use, so rows
@@ -147,6 +156,7 @@ data:
         # Reads every copy of the night back, compares it with the last good night (or, for the Acer's copy of a
         # server night, with that night's own good.json) and marks the night good, or fails naming what is wrong.
         night = f"{folder}/{day}"
+        if night in kept: return
         sizes, bad = copy_sizes(night)
         if not sizes and not bad: bad.append("no copies in it")
         changed = []
@@ -308,10 +318,10 @@ data:
         make_room(place)
 
     if MODE == "server":
-        out = f"/backup/server/{DAY}"; os.makedirs(out, exist_ok=True); unmark(out)
+        out = f"/backup/server/{DAY}"; begin(out)
         # The driver logins and the k3s snapshot + token (which together open every Secret) stay on the server, out of
         # the NFS export: NFS trusts the uid a client claims, and every pod on the Acer reaches the server's port 2049.
-        priv = f"/private/{DAY}"; os.makedirs(priv, exist_ok=True); unmark(priv)
+        priv = f"/private/{DAY}"; begin(priv)
         step("freemotion-hub hub.db", sqlite_copy, "/src/freemotion-hub/hub.db", f"{out}/freemotion-hub/hub.db")
         earlier = [f"/backup/server/{d}" for d in sorted(os.listdir("/backup/server")) if len(d) == 10 and d < DAY]
         step("freemotion records (ledger, tracker, ...)", fm_records, out, earlier)
@@ -348,7 +358,7 @@ data:
         secure(priv); prune("/private")
 
     elif MODE == "acer":
-        out = f"/backup/acer/{DAY}"; os.makedirs(out, exist_ok=True); unmark(out)
+        out = f"/backup/acer/{DAY}"; begin(out)
         a = "/src/apps"
         step("cat-weight", sqlite_copy, f"{a}/cat-weight/cat_data.db", f"{out}/cat-weight/cat_data.db")
         step("boardxplorer", sqlite_copy, f"{a}/boardxplorer/db.sqlite3", f"{out}/boardxplorer/db.sqlite3")
@@ -392,7 +402,8 @@ data:
                 if not is_good(f"/backup/server/{nights[-1]}"): raise RuntimeError("the server's night isn't marked good")
                 with open(f"/backup/server/{nights[-1]}/{GOOD}") as f: check_night("/local/server", nights[-1], json.load(f)["copies"])
                 secure(dst)
-            step(f"server night {nights[-1]} copied to the Acer", pull)
+            if is_good(dst): print("already good, left as it is:", dst, flush=True)
+            else: step(f"server night {nights[-1]} copied to the Acer", pull)
             if f"server night {nights[-1]} copied to the Acer" in done:
                 step("freemotion records checked on the Acer", fm_check_copy, dst)
                 before, errors = errors, [e for e in errors if e.startswith("freemotion records checked")]
