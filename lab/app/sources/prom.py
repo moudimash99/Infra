@@ -6,7 +6,35 @@ import httpx
 from . import source
 from ..config import ALERTMANAGER, PROMETHEUS
 
-_http = httpx.Client(timeout=10)
+
+class Client(httpx.Client):
+    """A page asks Prometheus over a hundred questions. When it takes them but never answers (its machine swaps or
+    is gone), waiting 10 seconds for each batch made the first page take minutes: after two waits in a row without
+    an answer in between, that server isn't asked for half a minute, and the pages show their last good numbers."""
+    PAUSE_S = 30
+    SLOW_S = 2              # a refused connection comes back at once and costs a page nothing
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self._silent = {}   # server -> (waits in a row, when the last one ended)
+
+    def get(self, url, **kw):
+        server = httpx.URL(url).netloc
+        waits, last = self._silent.get(server, (0, 0))
+        if waits >= 2 and time.time() - last < self.PAUSE_S:
+            raise httpx.ReadTimeout("no answer a moment ago, not asked again yet")
+        t = time.time()
+        try:
+            r = super().get(url, **kw)
+        except httpx.TransportError:
+            if time.time() - t >= self.SLOW_S:
+                self._silent[server] = (self._silent.get(server, (0, 0))[0] + 1, time.time())
+            raise
+        self._silent.pop(server, None)
+        return r
+
+
+_http = Client(timeout=10)
 
 
 def query(expr):
