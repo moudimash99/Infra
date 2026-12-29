@@ -3,8 +3,9 @@
 Reads /srv/apps/boardgamefinder/data read-only: Games.db (opened mode=ro), Output/deals.csv (the morning's best
 deals), Output/scored.csv (every live listing under its usual price; deal_finder writes it since 2026-11-10),
 Output/review_pending.json (bundles to judge), Output/log.txt, pipeline_state.json and fetch/cycles.jsonl (the
-night run's last read: the "checked" time and games read). Never the repo itself (it
-holds credentials).
+night run's last read: the "checked" time and games read). Output/run_status.json (BoardGameFinder's run_status.py,
+when it has one) says how good the last run was; with it, each deal says when its ad was last seen. Never the repo
+itself (it holds credentials).
 
 The words on the pages are BoardGameFinder's (valuation.py):
   usual price  Baseline: what the game sells for, from sold copies and asking prices, adjusted for condition
@@ -14,6 +15,7 @@ The words on the pages are BoardGameFinder's (valuation.py):
 import csv
 import datetime as dt
 import json
+import math
 import os
 import re
 import sqlite3
@@ -313,6 +315,83 @@ def last_cycle():
         return json.loads(lines[-1]) if lines else {}
     except (OSError, ValueError):
         return {}
+
+
+RUN_STATES = ("full", "half", "none", "failed")    # run_status.json's "state"
+RUN_STATUS_HOURS = 30    # older than this, the file is not about the last run (as _health's "stale")
+
+
+def _count(value):
+    """A number of run_status.json as an int, None when it isn't a usable one."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+        return None
+    return int(value)
+
+
+def run_status():
+    """What BoardGameFinder wrote about its last run (Output/run_status.json), or None: no file (an older
+    BoardGameFinder), half written, or not about the last run. Every number in it may be None."""
+    try:
+        with open(os.path.join(BGF_DIR, "Output", "run_status.json"), encoding="utf-8") as f:
+            raw = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict) or raw.get("state") not in RUN_STATES:
+        return None
+    at, now = _paris(raw.get("written_at")), dt.datetime.now(TZ).timestamp()
+    if at is None or not -3600 <= now - at <= RUN_STATUS_HOURS * 3600:
+        return None
+    read = _paris(last_cycle().get("parsed_at"))
+    if read and read - at > 3600:       # a later run read pages and did not write its status
+        return None
+    cover = raw.get("coverage") if isinstance(raw.get("coverage"), dict) else {}
+    why = raw.get("why") if isinstance(raw.get("why"), list) else []
+    why = "; ".join(w for w in why if isinstance(w, str))
+    for key, label, _ in STEPS:
+        why = why.replace(f"'{key}'", f"'{label}'")
+    try:        # a fetch window's name, its day at characters 6 to 13
+        since = dt.datetime.strptime(raw.get("searches_unreadable_since")[6:14], "%Y%m%d")
+        since = f"{since.day} {since:%b}"
+    except (TypeError, ValueError):
+        since = None
+    pace = cover.get("pages_a_day")
+    return {"state": raw["state"], "at": at, "why": why, "bad_nights": _count(raw.get("bad_nights")),
+            "pages_read": _count(raw.get("game_pages")), "pages_due": _count(raw.get("game_pages_due")),
+            "games_read": _count(raw.get("games_read")), "games": _count(cover.get("games")),
+            "never_read": _count(cover.get("never_read")), "oldest_days": _count(cover.get("oldest_days")),
+            "median_days": _count(cover.get("median_days")), "pace": _count(pace) and round(pace),
+            "round_days": _count(cover.get("days_for_all")) or None, "searches_since": since}
+
+
+@source("bgf.seen", ttl=300)
+def seen():
+    """Each ad's last sighting: {link: (day 'YYYY-MM-DD', still online)}. The later of Date_Last_Viewed (its game's
+    page) and Own_Page_Seen_At (its own page; a newer BoardGameFinder's column)."""
+    conn = db()
+    try:
+        columns = {r["name"] for r in conn.execute("PRAGMA table_info(Post)")}
+        own = "Own_Page_Seen_At" if "Own_Page_Seen_At" in columns else "NULL"
+        rows = conn.execute(f"SELECT Link, Date_Last_Viewed, {own}, Is_Online FROM Post").fetchall()
+    finally:
+        conn.close()
+    return {r[0]: (max(str(r[1] or ""), str(r[2] or ""))[:10], bool(r[3])) for r in rows}
+
+
+def sightings(status):
+    """{link: {"text": "seen 9 days ago", "gone": may it be gone}}; {} without a run status, so that the pages say
+    nothing about it. Gone: taken offline, or not seen for longer than a full round of the games."""
+    if not status:
+        return {}
+    today, out = dt.datetime.now(TZ).date(), {}
+    for link, (day, online) in (seen.get().data or {}).items():
+        try:
+            days = max(0, (today - dt.date.fromisoformat(day)).days)
+        except ValueError:
+            continue
+        when = "today" if days == 0 else "yesterday" if days == 1 else f"{days} days ago"
+        out[link] = {"text": f"seen {when}",
+                     "gone": not online or bool(status["round_days"] and days > status["round_days"])}
+    return out
 
 
 @source("bgf.market", ttl=600)

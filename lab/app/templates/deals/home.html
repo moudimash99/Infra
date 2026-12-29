@@ -7,9 +7,21 @@
 {% set m = market.data %}
 {% set b = best.data.deals if best.data else [] %}
 {% set f = fresh.data %}
+{% set st = last_run %}
+{% set told = st and st.state != "failed" %}
 {% call page_head("Board game deals",
      "Second-hand games on Okkazeo selling for less than they usually go for, shipping included. Checked every morning at 04:30.",
-     eyebrow=("Okkazeo · checked " ~ (m.last_scrape | ago) ~ ((" · " ~ (m.games_read | comma) ~ " of " ~ (m.tracked | comma) ~ " games read") if m.games_read is not none else "")) if m and m.last_scrape else "Okkazeo") %}{% endcall %}
+     eyebrow="Okkazeo" if told else ("Okkazeo · checked " ~ (m.last_scrape | ago) ~ ((" · " ~ (m.games_read | comma) ~ " of " ~ (m.tracked | comma) ~ " games read") if m.games_read is not none else "")) if m and m.last_scrape else "Okkazeo") %}{% endcall %}
+
+{% if st %}
+{% set every = (" Every followed game is read once in about " ~ st.round_days ~ (" day." if st.round_days == 1 else " days.")) if st.round_days else "" %}
+{% set why = " (" ~ st.why ~ ")" if st.why else "" %}
+{% if st.state == "full" %}<p class="small soft run-line">Last run {{ st.at | ago }}{% if st.games_read is not none %}: {{ st.games_read | comma }} game{{ "" if st.games_read == 1 else "s" }} read{% endif %}.{{ every }}</p>
+{% elif st.state == "failed" %}{{ alert("The last run, " ~ (st.at | ago) ~ ", stopped early" ~ why ~ ", so these deals are from an earlier one." ~ every, "warn") }}
+{% else %}{% set of_due = (" of about " ~ (st.pages_due | comma)) if st.pages_due else "" %}
+{% set what = "no game page was read" if st.state == "none" else ("only " ~ (st.pages_read | comma) ~ of_due ~ " game pages were read") if st.pages_read is not none else "only part of the usual game pages were read" %}
+{{ alert("The last run, " ~ (st.at | ago) ~ ", was a bad one: " ~ what ~ why ~ ", so new bargains may be missing." ~ every, "warn") }}{% endif %}
+{% endif %}
 
 {% if health == "failed" %}{{ alert("The last check found no live listing at all: it probably failed part-way. These lists aren't current until the next good run.", "bad", "Last check failed") }}
 {% elif health == "stale" %}{{ alert("The last price check was " ~ (m.last_scrape | ago) ~ ", so today's run didn't check prices. Listings below may have sold since.", "warn", "Prices not checked today") }}{% endif %}
@@ -53,7 +65,7 @@
         <div class="list">
         {% for d in m.drops[:4] %}
           <a class="item" href="{{ d.link }}" target="_blank" rel="noopener">{{ p.box(d.bg_id, d.image) }}
-            <span class="body"><span class="title">{{ d.name }}</span><span class="meta">{{ p.facts(d) }}</span></span>
+            <span class="body"><span class="title">{{ d.name }}</span><span class="meta">{{ p.facts(d) }}</span>{% if sight and d.link in sight %}<span class="row wrap mt-1">{{ p.seen(d.link) }}</span>{% endif %}</span>
             <span class="trail"><b class="amount">{{ d.price | eur }}</b><span class="meta"><s>{{ d.before | eur }}</s> <span class="drop">−{{ d.off_pct }}%</span></span></span>
             {{ icon("external", "chev") }}</a>
         {% endfor %}
