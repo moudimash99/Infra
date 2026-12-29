@@ -266,7 +266,9 @@ groups:
           summary: "Free Motion: records not copied off the server for 26 h"
           description: "No checked copy of the ledger, the tracker and the other record files has reached the Acer for over a day, so they are on the server's disk only. The backup-server and backup-acer logs say why (a ledger shorter than the night before is reported there): kubectl -n apps get jobs | grep backup, then kubectl -n apps logs job/<the last one>. homelab_backup_newest_copy_timestamp_seconds{place=\"server\"} shows whether the server's step ran."
       - alert: BgTasteMatchDownloadsStalled
-        expr: time() - kube_cronjob_status_last_successful_time{cronjob="bg-taste-match-fetch"} > 12 * 3600
+        expr: |
+          time() - kube_cronjob_status_last_successful_time{cronjob="bg-taste-match-fetch"} > 12 * 3600
+          unless on (namespace, cronjob) kube_cronjob_spec_suspend == 1
         labels: { severity: warning }
         annotations:
           summary: "bg-taste-match: downloads haven't completed a pass in 12 hours"
