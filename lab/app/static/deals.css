@@ -31,7 +31,9 @@
 .dcard .price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; margin-top: auto; padding-top: 8px; }
 .dcard .price b { font-size: 1.45rem; font-weight: 750; letter-spacing: -.025em; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .dcard .price span { color: var(--text-3); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.dcard .foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.dcard .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+/* a phone: with the big picture, the saving and the Listing button don't fit side by side */
+@media (max-width: 400px) { .dcard { grid-template-columns: 88px minmax(0, 1fr); } .dcard .art { width: 88px; height: 88px; } }
 
 .save { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; white-space: nowrap;
         background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -54,6 +56,7 @@ a.card.statusline { display: flex; align-items: center; gap: 12px; }
 .game-hero .art { width: 128px; height: 128px; border-radius: 16px; background: var(--box); display: grid; place-items: center; overflow: hidden; border: 1px solid var(--line); }
 .game-hero .art img { width: 100%; height: 100%; object-fit: contain; padding: 8px; display: block; }
 .game-hero .art .ph { width: 100%; height: 100%; }
+.game-hero .badge { height: auto; min-height: 22px; padding-block: 4px; white-space: normal; line-height: 1.25; }
 @media (min-width: 900px) { .game-hero { grid-template-columns: 180px minmax(0, 1fr); gap: 24px; } .game-hero .art { width: 180px; height: 180px; } }
 
 /* bundles: what the seller wrote */
