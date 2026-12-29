@@ -227,7 +227,7 @@ def status_file(folder, hours_ago=2, **change):
               "game_pages_due": 58, "games_read": 41, "why": [], "bad_nights": 0,
               "coverage": {"games": 687, "pages": 1149, "never_read": 0, "oldest_days": 17, "median_days": 9,
                            "pages_a_day": 63.4, "days_for_all": 18.0},
-              "searches_unreadable_since": None, **change}
+              "searches_unreadable_since": None, "deals": 15, "new": 4, "mail": "deals", **change}
     (folder / "Output" / "run_status.json").write_text(json.dumps(status), encoding="utf-8")
 
 
@@ -306,6 +306,21 @@ def test_failed_run(pages, bgf_dir):
     home = pages("/")
     assert "stopped early (the step &#39;Scrape listings&#39; failed), so these deals are from an earlier one." in home
     assert "full round" not in home and "May be gone" not in pages("/game/1")
+
+
+def test_a_run_cut_off_before_the_deals_is_no_normal_day(pages, bgf_dir):
+    """run_status.json is written after the pages are read. BoardGameFinder adds the number of deals at the end of the
+    run, and a run that was cut off is not started again by itself: the deals shown are then an earlier night's."""
+    status_file(bgf_dir, hours_ago=1, deals=None)
+    home = pages("/")
+    assert "41 games read. Every followed game" in home and "those below are from an earlier one" in home
+    status_file(bgf_dir, hours_ago=6, deals=None)
+    home = pages("/")
+    assert "stopped early (it was cut off before it ranked the deals), so these deals are from an earlier one." in home
+    assert "The run stopped early" in pages("/status")
+    status_file(bgf_dir, hours_ago=6, deals=0, new=0, mail=None)         # no deals is an answer
+    home = pages("/")
+    assert "stopped early" not in home and "those below are" not in home
 
 
 def test_no_status_file(pages):

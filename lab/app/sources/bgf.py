@@ -319,6 +319,7 @@ def last_cycle():
 
 RUN_STATES = ("full", "half", "none", "failed")    # run_status.json's "state"
 RUN_STATUS_HOURS = 30    # older than this, the file is not about the last run (as _health's "stale")
+RUN_HOURS = 5    # the night job is stopped after this long (activeDeadlineSeconds in its manifest); it takes about 1
 
 
 def _count(value):
@@ -326,6 +327,11 @@ def _count(value):
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
         return None
     return int(value)
+
+
+def _ranked(raw):
+    """Whether the run that wrote this file also got as far as its deals."""
+    return raw["state"] != "failed" and _count(raw.get("deals")) is not None
 
 
 def run_status():
@@ -347,6 +353,10 @@ def run_status():
     cover = raw.get("coverage") if isinstance(raw.get("coverage"), dict) else {}
     why = raw.get("why") if isinstance(raw.get("why"), list) else []
     why = "; ".join(w for w in why if isinstance(w, str))
+    # The file is written when the pages have been read; the deals come later in the run and are added to it then.
+    state, ranked = raw["state"], _ranked(raw)
+    if not ranked and state != "failed" and now - at > RUN_HOURS * 3600:
+        state, why = "failed", "it was cut off before it ranked the deals"
     for key, label, _ in STEPS:
         why = why.replace(f"'{key}'", f"'{label}'")
     try:        # a fetch window's name, its day at characters 6 to 13
@@ -355,7 +365,7 @@ def run_status():
     except (TypeError, ValueError):
         since = None
     pace = cover.get("pages_a_day")
-    return {"state": raw["state"], "at": at, "why": why, "bad_nights": _count(raw.get("bad_nights")),
+    return {"state": state, "at": at, "why": why, "ranked": ranked, "bad_nights": _count(raw.get("bad_nights")),
             "pages_read": _count(raw.get("game_pages")), "pages_due": _count(raw.get("game_pages_due")),
             "games_read": _count(raw.get("games_read")), "games": _count(cover.get("games")),
             "never_read": _count(cover.get("never_read")), "oldest_days": _count(cover.get("oldest_days")),

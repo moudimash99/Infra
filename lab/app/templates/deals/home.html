@@ -15,6 +15,7 @@
 
 {% if st %}
 {% set every = (" Every followed game is read once in about " ~ st.round_days ~ (" day." if st.round_days == 1 else " days.")) if st.round_days else "" %}
+{% if st.state != "failed" and not st.ranked %}{% set every = every ~ " The run has not ranked the deals yet: those below are from an earlier one." %}{% endif %}
 {% set why = " (" ~ st.why ~ ")" if st.why else "" %}
 {% if st.state == "full" %}<p class="small soft run-line">Last run {{ st.at | ago }}{% if st.games_read is not none %}: {{ st.games_read | comma }} game{{ "" if st.games_read == 1 else "s" }} read{% endif %}.{{ every }}</p>
 {% elif st.state == "failed" %}{{ alert("The last run, " ~ (st.at | ago) ~ ", stopped early" ~ why ~ ", so these deals are from an earlier one." ~ every, "warn") }}
