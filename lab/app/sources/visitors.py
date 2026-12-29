@@ -30,7 +30,7 @@ log = logging.getLogger("lab")
 API = "https://boardgamegeek.com/xmlapi2/collection"
 USER_AGENT = "TasteMatch/1.0 (board game reviewer matching)"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.\- ]{1,39}")     # BGG usernames: letters, digits, _ . - and spaces
-KEEP_S = 86400              # a result is reused for a day
+KEEP_S = 86400              # a result is reused for a day; our game service hears the same, unasked it keeps a list for two
 QUEUE_MAX = 20
 PER_HOUR = 60
 PER_CLIENT_HOUR = 8         # new names one client (IP) may ask for in an hour
@@ -71,7 +71,7 @@ def _ask_service(params, wait):
     """One question to the game service. The XML, or None while BGG is still preparing it. No asking again here: the
     service does that, and says 503 when BGG is down or refuses."""
     req = urllib.request.Request(f"{_service()}/collection?" + urllib.parse.urlencode(params), headers={
-        "User-Agent": USER_AGENT, "Prefer": f"wait={wait}", "Cache-Control": f"max-age={MAX_AGE}"})
+        "User-Agent": USER_AGENT, "Prefer": f"wait={wait}, keep-hours={KEEP_S // 3600}", "Cache-Control": f"max-age={MAX_AGE}"})
     try:
         with urllib.request.urlopen(req, timeout=wait + 15) as r:
             if r.status == 202:

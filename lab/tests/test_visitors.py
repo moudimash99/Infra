@@ -574,6 +574,7 @@ def test_our_service_needs_no_token(service):
     assert visitors.status("some body")["rated"] == 2
     name, path, headers = service.asked[0]
     assert path.startswith("/xmlapi2/collection?") and "Authorization" not in headers and "wait=" in headers["Prefer"]
+    assert "keep-hours=24" in headers["Prefer"]          # the pages promise "a day"
 
 
 def test_who_waits_for_bgg_holds_up_nobody(service):
