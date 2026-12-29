@@ -387,14 +387,14 @@ def test_only_find_starts_a_match_and_old_ones_are_forgotten(lab, monkeypatch):
     c = TestClient(site_bgt.app)
     t = c.get("/u/bot01").text                       # a crawler visiting /u/... starts nothing
     assert visitors._q.qsize() == 0 and "No result for bot01 right now" in t and "/find?name=bot01" in t
-    assert c.get("/u/bot01/status").json() == {"state": None, "step": None, "ahead": None, "error": None}
+    assert c.get("/u/bot01/status").json() == {"state": None, "step": None, "ahead": None, "about": None, "error": None}
     c.get("/find?name=old+timer")
     visitors.run(visitors._q.get())
     assert c.get("/u/old timer/status").json()["state"] == "done"
     with visitors._db() as conn:
         conn.execute("UPDATE visitors SET done = done - 2 * 86400, asked = asked - 2 * 86400")
     t = c.get("/u/old timer").text                    # a day later: no 404, a clear way to start again
-    assert "No match for old timer yet" in t and visitors._q.qsize() == 0
+    assert "No result for old timer right now" in t and visitors._q.qsize() == 0
     visitors.purge()
     with visitors._db() as conn:
         assert conn.execute("SELECT COUNT(*) FROM visitors").fetchone()[0] == 0
