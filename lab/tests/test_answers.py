@@ -140,6 +140,26 @@ def test_answers_page(monkeypatch):
         assert words in text, words
 
 
+def test_unread_alarms_are_not_zero(monkeypatch):
+    """Alertmanager doesn't answer: the first page must not say, in green, that no alarm is firing."""
+    from starlette.testclient import TestClient
+    from app import site_status
+    from app.sources import prom
+    monkeypatch.setattr(answers, "read", Fixed(ans_raw()))
+    monkeypatch.setattr(overview, "now", Fixed(overview.build(overview_raw(), CATALOG, now=NOW)))
+    monkeypatch.setattr(jobruns, "week", Fixed(None))
+    monkeypatch.setattr(apps, "read", Fixed(apps_raw()))
+    monkeypatch.setattr(memory, "now", Fixed(memory.build(raw_fixture())))
+    monkeypatch.setattr(overview, "load_catalog", lambda: CAT)
+    broken = Fixed(None)
+    broken.get = lambda *a: Reading(False, None, "ConnectTimeout: timed out", time.time())
+    monkeypatch.setattr(prom, "alerts", broken)
+    text = TestClient(site_status.app, root_path="/machines").get("/").text
+    assert "0 alarms firing" not in text and "couldn't read the alarms" in text
+    monkeypatch.setattr(prom, "alerts", Fixed([]))
+    assert "0 alarms firing" in TestClient(site_status.app, root_path="/machines").get("/").text
+
+
 def test_schedules_and_system_apps():
     from app.sources import cron
     assert cron.words("*/3 * * * *", "Europe/Paris") == "every 3 min"
