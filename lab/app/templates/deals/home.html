@@ -9,7 +9,7 @@
 {% set f = fresh.data %}
 {% call page_head("Board game deals",
      "Second-hand games on Okkazeo selling for less than they usually go for, shipping included. Checked every morning at 04:30.",
-     eyebrow=("Okkazeo · checked " ~ (m.last_scrape | ago)) if m and m.last_scrape else "Okkazeo") %}{% endcall %}
+     eyebrow=("Okkazeo · checked " ~ (m.last_scrape | ago) ~ ((" · " ~ (m.games_read | comma) ~ " of " ~ (m.tracked | comma) ~ " games read") if m.games_read is not none else "")) if m and m.last_scrape else "Okkazeo") %}{% endcall %}
 
 {% if health == "failed" %}{{ alert("The last check found no live listing at all: it probably failed part-way. These lists aren't current until the next good run.", "bad", "Last check failed") }}
 {% elif health == "stale" %}{{ alert("The last price check was " ~ (m.last_scrape | ago) ~ ", so today's run didn't check prices. Listings below may have sold since.", "warn", "Prices not checked today") }}{% endif %}
