@@ -47,14 +47,24 @@ spec:
             - { name: http, containerPort: 8790 }
           securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
           # 200 also while BoardGameGeek is down (a restart would not help); 503 when the part that calls it has died.
+          # /status waits its turn behind the questions being answered: 4.8 s at the most in the load below, on the PC. So
+          # slow is not broken: only a minute without an answer takes the service away from the apps (there is no other
+          # copy to send them to), and only five minutes of it, or of 503, restarts it.
+          startupProbe:                         # five minutes for the first start: a cold disk, a large games.db
+            httpGet: { path: /status, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
           readinessProbe:
             httpGet: { path: /status, port: http }
             periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
           livenessProbe:
             httpGet: { path: /status, port: http }
             periodSeconds: 60
-            timeoutSeconds: 10
-            failureThreshold: 3
+            timeoutSeconds: 30
+            failureThreshold: 5
           resources:
             # Measured on the PC, 2026-12-29, with 2,484 real games: 28 MB empty, 40-60 while 9 people load 300 games each,
             # 126 at the most (five questions for 1,000 games in the same second). Processor: nothing while idle, 23 s for all of

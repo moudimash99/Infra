@@ -19,6 +19,8 @@ be missed when they are off too. Room: the Acer has 5,432 of 6,485 MB booked and
 28 MB empty, 56 at most while 9 people load 300 games each, 62 with 125 questions at once, 126 with five questions for 1,000 games in
 the same second. Hence 64 MB booked, 256 MB limit. The database was 40 MB.
 
+**Probes.** Slow is not broken: a busy service gets a minute before the apps lose it and five before a restart, a first start five minutes.
+
 **When the service does not run and `BGG_API` is set** (measured with nobody at the address):
 
 | App | What people get | Today, when BoardGameGeek is down |
