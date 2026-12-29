@@ -15,7 +15,7 @@
   {% for d in drops %}
     <a class="item" href="{{ d.link }}" target="_blank" rel="noopener">{{ p.box(d.bg_id, d.image) }}
       <span class="body"><span class="title">{{ d.name }}</span><span class="meta">{{ p.facts(d) }}</span>
-        <span class="row wrap mt-1"><span class="save sm">−{{ d.off | eur }} · {{ d.off_pct }}%</span>{% if d.since %}<span class="xs muted">cheaper since {{ d.since }}</span>{% endif %}</span></span>
+        <span class="row wrap mt-1"><span class="save sm">−{{ d.off | eur }} · {{ d.off_pct }}%</span>{% if d.since %}<span class="xs muted">cheaper since {{ d.since }}</span>{% endif %}{{ p.seen(d.link) }}</span></span>
       <span class="trail"><b class="amount">{{ d.price | eur }}</b><span class="meta">was <s>{{ d.before | eur }}</s></span></span>
       {{ icon("external", "chev") }}</a>
   {% endfor %}

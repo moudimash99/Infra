@@ -23,6 +23,34 @@
   {{ kpi("Schedule", "Paused" if d.cron and d.cron.suspended else "04:30", "every day" if d.cron and not d.cron.suspended else "turned off" if d.cron else "", "calendar") }}
 </div>
 
+{% set st = last_run %}
+{% if st %}
+<section class="section">
+  {{ section_head("How fresh the deals are", sub="What BoardGameFinder wrote about its last run, " ~ (st.at | ago) ~ ".") }}
+  {% set verdict = {"full": "A normal day", "half": "A bad day: under half the usual pages", "none": "A bad day: no page read", "failed": "The run stopped early"}[st.state] %}
+  <div class="card flush facts-list"><div class="list">
+    <div class="item"><span class="body"><span class="title">{{ verdict }}</span>
+      {% if st.why or (st.bad_nights and st.bad_nights > 1) %}<span class="meta">{{ [st.why, (st.bad_nights ~ " bad runs in a row") if st.bad_nights and st.bad_nights > 1 else ""] | select | join(" · ") }}</span>{% endif %}</span></div>
+    {% if st.state != "failed" and st.pages_read is not none %}
+    <div class="item"><span class="body"><span class="title">{{ st.pages_read | comma }} game pages read{% if st.pages_due %} of about {{ st.pages_due | comma }}{% endif %}</span>
+      {% if st.games_read is not none %}<span class="meta">{{ st.games_read | comma }} games read in full</span>{% endif %}</span></div>
+    {% endif %}
+    {% if st.games and st.oldest_days is not none %}
+    <div class="item"><span class="body"><span class="title">{% if st.never_read %}{{ (st.games - st.never_read) | comma }} of {{ st.games | comma }} followed games{% else %}All {{ st.games | comma }} followed games{% endif %} read in the last {{ st.oldest_days }} day{{ "" if st.oldest_days == 1 else "s" }}</span>
+      <span class="meta">{{ [("half of them in the last " ~ st.median_days ~ " day" ~ ("" if st.median_days == 1 else "s")) if st.median_days is not none else "", (st.never_read ~ " never read yet") if st.never_read else ""] | select | join(" · ") }}</span></span></div>
+    {% endif %}
+    {% if st.round_days %}
+    <div class="item"><span class="body"><span class="title">A full round takes about {{ st.round_days }} day{{ "" if st.round_days == 1 else "s" }}</span>
+      <span class="meta">{% if st.pace %}At {{ st.pace | comma }} pages a day. {% endif %}An ad not seen for longer is marked "May be gone".</span></span></div>
+    {% endif %}
+    {% if st.searches_since %}
+    <div class="item"><span class="body"><span class="title">Okkazeo's name search unreadable since {{ st.searches_since }}</span>
+      <span class="meta">New pages of followed games aren't found meanwhile.</span></span></div>
+    {% endif %}
+  </div></div>
+</section>
+{% endif %}
+
 <section class="section">
   {{ section_head("The last run, step by step") }}
   {% if llm_failed %}{{ alert("The two LLM steps need fm-llm, the language model service on the server, which isn't running yet. Until it is, listings are sorted by rules only and bundles wait on the Bundles page. Nothing else is affected.", "info", "Expected") }}<div class="mt-3"></div>{% endif %}

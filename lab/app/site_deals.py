@@ -39,23 +39,31 @@ def _health(market):
     return None
 
 
+def _fresh():
+    """What a page with ads on it needs: the last run's status (or None) and each ad's last sighting."""
+    status = bgf.run_status()
+    return {"last_run": status, "sight": bgf.sightings(status)}
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     market = bgf.market.get()
     return page(request, "deals/home.html", market=market, best=bgf.deals.get(), fresh=bgf.new_listings.get(1),
-                bundles=bgf.bundles.get(), run=bgf.run.get(), health=_health(market))
+                bundles=bgf.bundles.get(), run=bgf.run.get(), health=_health(market),
+                **_fresh())
 
 
 @app.get("/new", response_class=HTMLResponse)
 def new(request: Request, days: int = 1):
     days = days if days in PERIODS else 1
-    return page(request, "deals/new.html", days=days, periods=PERIODS, r=bgf.new_listings.get(days))
+    return page(request, "deals/new.html", days=days, periods=PERIODS, r=bgf.new_listings.get(days), **_fresh())
 
 
 @app.get("/drops", response_class=HTMLResponse)
 def drops(request: Request, days: int = 3):
     days = days if days in PERIODS else 3
-    return page(request, "deals/drops.html", days=days, periods=PERIODS, r=bgf.drops.get(days), active="/")
+    return page(request, "deals/drops.html", days=days, periods=PERIODS, r=bgf.drops.get(days), active="/",
+                **_fresh())
 
 
 @app.get("/bundles", response_class=HTMLResponse)
@@ -108,7 +116,7 @@ def game(request: Request, bg_id: int):
         chart = charts.lines([{"name": "Cheapest copy", "slot": 1, "points": pts}],
                              title="Cheapest copy for sale, per check", x_labels=day_labels([p[0] for p in pts]),
                              unit=" €", step=True)
-    return page(request, "deals/game.html", r=r, price_chart=chart, active="/games")
+    return page(request, "deals/game.html", r=r, price_chart=chart, active="/games", **_fresh())
 
 
 FILES = {"digest": ("deals.html", "text/html"), "review-packet": ("review_packet.md", "text/plain; charset=utf-8"),
@@ -131,7 +139,8 @@ def status(request: Request):
         if os.path.exists(path):
             files.append({"name": name, "label": label, "sub": sub, "at": os.path.getmtime(path)})
     return page(request, "deals/status.html", run=bgf.run.get(), market=market, per_day_points=points,
-                history=store.job_history("boardgamefinder", days=30), files=files, health=_health(market))
+                history=store.job_history("boardgamefinder", days=30), files=files, health=_health(market),
+                last_run=bgf.run_status())
 
 
 @app.get("/img/{bg_id}-{size}.jpg")

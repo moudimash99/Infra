@@ -16,6 +16,11 @@
 {% if net %}<span class="save {{ cls }}">Save {{ net | eur }}{% if pct %} · {{ pct }}%{% endif %}</span>{% endif %}
 {%- endmacro %}
 
+{#- 'seen 9 days ago', and 'May be gone' after a full round. Nothing without a run status (sight is empty). -#}
+{% macro seen(link) -%}
+{% set s = sight.get(link) if sight else none %}{% if s %}<span class="xs muted nowrap">{{ s.text }}</span>{% if s.gone %}<span class="badge warn">May be gone</span>{% endif %}{% endif %}
+{%- endmacro %}
+
 {#- The best deals: big box art, the price against the usual price, the saving, a button to the listing. -#}
 {% macro deal_card(d, first=False) -%}
 <article class="dcard{{ ' first' if first }}">
@@ -24,6 +29,7 @@
     {% if first %}<span class="badge solid top">{{ icon("trophy") }}Best deal</span>{% endif %}
     <a class="name" href="{{ R }}/game/{{ d.bg_id }}">{{ d.name }}</a>
     <div class="facts">{{ facts(d) }}</div>
+    {% if sight and d.link in sight %}<div class="row wrap">{{ seen(d.link) }}</div>{% endif %}
     <div class="price"><b>{{ d.price | eur }}</b>{% if d.baseline %}<span>usually {{ d.baseline | eur }}</span>{% endif %}</div>
     <div class="foot">{{ saving(d.net, d.saving_pct) }}
       <a class="btn sm" href="{{ d.link }}" target="_blank" rel="noopener">Listing{{ icon("external") }}</a></div>
@@ -38,12 +44,13 @@
   <span class="body">
     <span class="title">{% if show_name %}{{ l.name }}{% else %}{{ deal_cond(l.condition) or "Condition not given" }}{% endif %}</span>
     <span class="meta">{% if show_name %}{{ facts(l) }}{% else %}{{ [deal_edition(l.language), l.place, ("ships" if l.ships else "pickup only")] | select | join(" · ") }}{% endif %}</span>
-    {% if l.net or l.bundle or l.special or l.extension or when %}<span class="row wrap mt-1">
+    {% if l.net or l.bundle or l.special or l.extension or when or (sight and l.link in sight) %}<span class="row wrap mt-1">
       {{ saving(l.net, l.saving_pct, "sm") }}
       {% if l.bundle %}<span class="badge">{{ icon("package") }}Bundle</span>{% endif %}
       {% if l.extension %}<span class="badge warn">Expansion or parts only</span>{% endif %}
       {% if l.special %}<span class="badge">Special edition</span>{% endif %}
       {% if when %}<span class="xs muted">{{ when }}</span>{% endif %}
+      {{ seen(l.link) }}
     </span>{% endif %}
   </span>
   <span class="trail"><b class="amount">{{ l.price | eur }}</b>{% if l.baseline %}<span class="meta">usually {{ l.baseline | eur }}</span>{% endif %}</span>

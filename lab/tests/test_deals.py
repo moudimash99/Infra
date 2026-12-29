@@ -77,7 +77,7 @@ def bgf_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(bgf, "BGF_DIR", str(tmp_path))
     monkeypatch.setattr(bgf, "_bgg_picture", lambda bg_id: None)            # no call to BGG from tests
     for s in (bgf.scored, bgf.deals, bgf.new_listings, bgf.new_deals, bgf.drops, bgf.market, bgf.bundles, bgf.games,
-              bgf.game, bgf.image_map):
+              bgf.game, bgf.image_map, bgf.seen):
         s._cache.clear()
     return tmp_path
 
@@ -217,3 +217,112 @@ def test_open_name_shows_deals_only(bgf_dir, tmp_path, monkeypatch):
         assert closed.get("/", follow_redirects=False).status_code in (302, 403)
     finally:
         access.DEALS_OPEN_HOSTS.discard("deals-open.test")
+
+
+# --- how fresh: Output/run_status.json (BoardGameFinder's run_status.py) and each ad's last sighting ---
+
+def status_file(folder, hours_ago=2, **change):
+    """A made-up run_status.json: a normal day, a full round in 18 days."""
+    status = {"night": str(NOW.date()), "written_at": paris(hours_ago)[:19], "state": "full", "game_pages": 63,
+              "game_pages_due": 58, "games_read": 41, "why": [], "bad_nights": 0,
+              "coverage": {"games": 687, "pages": 1149, "never_read": 0, "oldest_days": 17, "median_days": 9,
+                           "pages_a_day": 63.4, "days_for_all": 18.0},
+              "searches_unreadable_since": None, **change}
+    (folder / "Output" / "run_status.json").write_text(json.dumps(status), encoding="utf-8")
+
+
+def seen_days_ago(folder, link, days):
+    db = sqlite3.connect(folder / "Games.db")
+    db.execute("UPDATE Post SET Date_Last_Viewed = ? WHERE Link = ?",
+               (paris(24 * days), f"https://www.okkazeo.com/annonces/{link}"))
+    db.commit()
+    db.close()
+
+
+@pytest.fixture
+def pages(bgf_dir, monkeypatch):
+    """pages(path) -> its HTML. a-cheap (a best deal) seen today, a-tiny-saving 19 days ago."""
+    from starlette.testclient import TestClient
+    from app import site_deals, store
+    monkeypatch.setattr(store, "LAB_DB", str(bgf_dir / "lab.db"))
+    store.init()
+    monkeypatch.setattr(bgf, "run", Fixed({"steps": [], "detail": None, "deal_log": [], "runs": [], "cron": None}))
+    seen_days_ago(bgf_dir, "a-cheap", 0)
+    seen_days_ago(bgf_dir, "a-tiny-saving", 19)
+    seen_days_ago(bgf_dir, "a-unvalued", 3)                              # the one price drop
+    client = TestClient(site_deals.app)
+
+    def get(path):
+        for s in (bgf.seen, bgf.market):
+            s._cache.clear()
+        r = client.get(path)
+        assert r.status_code == 200, path
+        return r.text
+    return get
+
+
+def says_nothing_new(pages):
+    for path in ["/", "/new", "/drops", "/game/1", "/status"]:
+        html = pages(path)
+        for words in ("Last run 2 h ago", ">seen ", "May be gone", "How fresh", "full round", "bad one"):
+            assert words not in html, (path, words)
+
+
+def test_normal_day(pages, bgf_dir):
+    status_file(bgf_dir)
+    home = pages("/")
+    assert "41 games read. Every followed game is read once in about 18 days." in home
+    assert "seen today" in home and "May be gone" not in home and "bad one" not in home
+    assert "Okkazeo · checked" not in home                              # said once, in the line
+    game = pages("/game/1")
+    assert "seen 19 days ago" in game and game.count("May be gone") == 1      # 19 > 18; a-cheap isn't marked
+    seen_days_ago(bgf_dir, "a-tiny-saving", 18)                           # one round exactly: not yet
+    assert "May be gone" not in pages("/game/1")
+    for path in ["/new?days=7", "/drops"]:
+        assert ">seen " in pages(path), path
+    status = pages("/status")
+    for words in ("How fresh the deals are", "A normal day", "63 game pages read of about 58",
+                  "All 687 followed games read in the last 17 days", "A full round takes about 18 days"):
+        assert words in status, words
+
+
+def test_bad_day(pages, bgf_dir):
+    status_file(bgf_dir, state="half", game_pages=20, bad_nights=2, why=["Okkazeo refused the fetcher's requests"],
+                searches_unreadable_since="cycle-20261212-1000")
+    home = pages("/")
+    assert "was a bad one: only 20 of about 58 game pages were read (Okkazeo refused the fetcher&#39;s requests), so " \
+           "new bargains may be missing. Every followed game is read once in about 18 days." in home
+    status = pages("/status")
+    assert "2 bad runs in a row" in status and "unreadable since 12 Dec" in status
+    status_file(bgf_dir, state="none", game_pages=0)
+    assert "was a bad one: no game page was read, so" in pages("/")
+
+
+def test_failed_run(pages, bgf_dir):
+    """A failed run's file can hold little more than the step's name: no round, so nothing is marked."""
+    (bgf_dir / "Output" / "run_status.json").write_text(json.dumps(
+        {"night": str(NOW.date()), "written_at": paris(2)[:19], "state": "failed",
+         "why": ["the step 'price_finder' failed"], "bad_nights": 1}), encoding="utf-8")
+    home = pages("/")
+    assert "stopped early (the step &#39;Scrape listings&#39; failed), so these deals are from an earlier one." in home
+    assert "full round" not in home and "May be gone" not in pages("/game/1")
+
+
+def test_no_status_file(pages):
+    says_nothing_new(pages)
+
+
+def test_half_written_status_file(pages, bgf_dir):
+    for text in ('{"state": "full", "written_at": "20', '[]', '{"state": "full"}'):
+        (bgf_dir / "Output" / "run_status.json").write_text(text, encoding="utf-8")
+        says_nothing_new(pages)
+
+
+def test_old_status_file(pages, bgf_dir):
+    status_file(bgf_dir, hours_ago=31)
+    says_nothing_new(pages)
+    status_file(bgf_dir, hours_ago=20)                    # recent, but a later run read pages and did not write it
+    (bgf_dir / "fetch").mkdir()
+    (bgf_dir / "fetch" / "cycles.jsonl").write_text(
+        json.dumps({"parsed_at": paris(1)[:19], "games_complete": 9}), encoding="utf-8")
+    assert bgf.run_status() is None

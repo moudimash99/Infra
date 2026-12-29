@@ -78,3 +78,5 @@ a.card.statusline { display: flex; align-items: center; gap: 12px; }
 .runstep .at { font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; padding-top: 2px; }
 
 .pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; font-size: var(--fs-sm); color: var(--text-3); }
+/* the freshness facts on Status are sentences: wrap them, don't cut them */
+.facts-list .item .body > .title, .facts-list .item .body > .meta { white-space: normal; }
