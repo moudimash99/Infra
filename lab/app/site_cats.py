@@ -49,7 +49,7 @@ def flashes(limit=14):
 
 def _weights():
     w = cats.weights.get()
-    return w, (cats.weight_cards(w.data) if w.ok and w.data else [])
+    return w, (cats.weight_cards(w.data) if w.data else [])
 
 
 def _cron(name):
@@ -212,7 +212,7 @@ def weight(request: Request):
         for c in cards:
             c["chart"] = weight_chart(c, xmin, xmax)
     return page(request, "catcam/weight.html", weights=w, cards=cards,
-                table=cats.weight_table(w.data) if w.ok and w.data else [], cat_names=[c["cat"] for c in cards])
+                table=cats.weight_table(w.data) if w.data else [], cat_names=[c["cat"] for c in cards])
 
 
 @app.get("/status", response_class=HTMLResponse)

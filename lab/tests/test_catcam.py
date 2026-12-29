@@ -64,6 +64,16 @@ def test_weight_cards_and_table():
     assert table[0]["Nala"] == 3.95 and table[0]["Simba"] == 5.985 and table[0]["label"] == "25 Oct 2026"
 
 
+def test_the_last_good_weights_stay_when_the_tracker_cannot_be_read(monkeypatch):
+    """The page says "Showing the last good read", so it must show it."""
+    from starlette.testclient import TestClient
+    from app import site_cats
+    old = Reading(False, {"Simba": [(time.time() - 86400, 5.98)]}, "OperationalError: database is locked", time.time())
+    monkeypatch.setattr(cats, "weights", type("F", (), {"get": lambda self: old})())
+    text = TestClient(site_cats.app).get("/weight").text
+    assert "Showing the last good read" in text and "5.98" in text
+
+
 def test_weight_scale_not_from_zero():
     from app.site_cats import range_ticks
     ticks = range_ticks(3.78, 3.95)
