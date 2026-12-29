@@ -41,10 +41,17 @@ spec:
             requests: { cpu: 5m, memory: 8Mi }
             limits: { memory: 32Mi }
       volumes:
+        # preview.png (the picture chat apps show under a link) is optional: a ConfigMap from before that file still starts
         - name: site
-          configMap:
-            name: spirit-island-site
-            items: [{ key: index.html, path: index.html }]
+          projected:
+            sources:
+              - configMap:
+                  name: spirit-island-site
+                  items: [{ key: index.html, path: index.html }]
+              - configMap:
+                  name: spirit-island-site
+                  optional: true
+                  items: [{ key: preview.png, path: preview.png }]
         - name: conf
           configMap:
             name: spirit-island-site
