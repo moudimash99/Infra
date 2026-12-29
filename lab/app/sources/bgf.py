@@ -294,7 +294,7 @@ def drops(days=3):
             JOIN Post p ON p.Link = a.Link
             LEFT JOIN BGG_Games g ON g.ID = p.BG_ID
             LEFT JOIN (SELECT BG_Id, MIN(Name) AS Name FROM Game_main_page_link GROUP BY BG_Id) l ON l.BG_Id = p.BG_ID
-            WHERE a.price < b.price AND a.day >= ? AND p.Is_Online = 1
+            WHERE a.price < b.price AND a.day >= ? AND p.Is_Online = 1 AND COALESCE(p.Ignore, 0) = 0
             ORDER BY (b.price - a.price) / b.price DESC""",
                             (str(today - dt.timedelta(days=60)), str(today - dt.timedelta(days=days)))).fetchall()
     finally:
@@ -533,16 +533,18 @@ def game(bg_id):
         if not g and not page:
             return None
         listings = [_listing(r, valued["by_link"]) for r in conn.execute(
-            f"{POST} WHERE p.BG_ID = ? AND p.Is_Online = 1 ORDER BY p.Price", (bg_id,))]
+            f"{POST} WHERE p.BG_ID = ? AND p.Is_Online = 1 AND COALESCE(p.Ignore, 0) = 0 ORDER BY p.Price", (bg_id,))]
         history = conn.execute("""SELECT substr(h.Date, 1, 10) AS day, MIN(h.Price) AS low, AVG(h.Price) AS avg,
                        COUNT(DISTINCT h.Link) AS n FROM Price_History h JOIN Post p ON p.Link = h.Link
                        WHERE p.BG_ID = ? AND COALESCE(p.Is_Bundle, 0) = 0 AND COALESCE(p.Is_Extension, 0) = 0
+                             AND COALESCE(p.Ignore, 0) = 0
                        GROUP BY day ORDER BY day""", (bg_id,)).fetchall()
         since = str((dt.datetime.now(TZ) - dt.timedelta(days=60)).date())
         gone = [{"link": r["Link"], "price": r["Price"], "condition": r["Condition"] or "", "gone": _paris(r["Date_Last_Viewed"]),
                  "first_seen": _paris(r["First_Seen"]), "bundle": bool(r["Is_Bundle"])} for r in conn.execute(
             """SELECT Link, Price, Condition, Date_Last_Viewed, First_Seen, Is_Bundle FROM Post
                WHERE BG_ID = ? AND Is_Online = 0 AND Date_Last_Viewed >= ? AND COALESCE(Is_Extension, 0) = 0
+                     AND COALESCE(Ignore, 0) = 0
                ORDER BY Date_Last_Viewed DESC LIMIT 12""", (bg_id, since))]
     finally:
         conn.close()

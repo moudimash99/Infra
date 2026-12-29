@@ -146,6 +146,21 @@ def test_games_and_game(bgf_dir):
     assert bgf.game.fn(999) is None
 
 
+def test_ignored_ads_are_left_out_everywhere(bgf_dir):
+    """Post.Ignore: ads BoardGameFinder is told to leave out. A game's page must agree with the games list."""
+    db = sqlite3.connect(bgf_dir / "Games.db")
+    db.execute("""INSERT INTO Post (BG_ID, Link, Price, Is_Online, Ignore, First_Seen)
+                  VALUES (1, 'another-game', 9, 1, 1, ?)""", (paris(300),))
+    db.execute("INSERT INTO Price_History VALUES ('another-game', 15, ?)", (paris(50),))
+    db.execute("INSERT INTO Price_History VALUES ('another-game', 9, ?)", (paris(1),))
+    db.commit()
+    db.close()
+    ark, g = next(x for x in bgf.games.fn() if x["bg_id"] == 1), bgf.game.fn(1)
+    assert g["cheapest"] == ark["cheapest"] == 20 and len(g["listings"]) == ark["live"] == 5
+    assert min(h["low"] for h in g["history"]) == 40 and g["low30"] == 40
+    assert "another-game" not in [d["link"] for d in bgf.drops.fn(3)]
+
+
 def test_bundles_and_drops(bgf_dir):
     b = bgf.bundles.fn()
     assert b["items"][0]["kind"] == "Bundle" and b["kinds"] == {"Bundle": 1}
