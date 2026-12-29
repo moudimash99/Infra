@@ -26,12 +26,14 @@ NODES = list(MACHINE_NAMES)
 CONT = 'container!="",container!="POD"'
 GPU_POD = ('sum by (pod) (gpu_process_sm_percent * on (pod_uid) group_left (pod) '
            'label_replace(kube_pod_info, "pod_uid", "$1", "uid", "(.+)"))')
+MACHINE_LOW = 0.1     # a machine with less of its memory free than this has run out
 SMALL = 0.02          # an app whose peak stays under 2% of the machine joins "smaller apps"
 MOST_APPS, MOST_DOCKER = 12, 3   # colours a reader can tell apart; the rest are added up in one band each
 
 
-def queries():
+def queries(step=300):
     q = {}
+    back = f"[{max(600, step)}s]"            # each point looks back as far as the point before it, or nothing is seen
     for n in NODES:
         q[f"apps:{n}"] = f'sum by (namespace, pod) ({WS},node="{n}",{CONT}}})'
         q[f"k3s:{n}"] = f'max({WS},node="{n}",id=~"{K3S_CGROUP}"}})'
@@ -46,7 +48,11 @@ def queries():
     q["where"] = "max by (namespace, pod, node) (kube_pod_info)"
     q["pushed"] = 'max by (namespace, pod, reason) (kube_pod_status_reason{reason=~"PreemptionByScheduler|Evicted"} == 1)'
     q["oom"] = f"max by (namespace, pod) ({prom.OOM_AT})"
-    q["kernel"] = "increase(node_vmstat_oom_kill[10m]) > 0"
+    # The kernel's counter goes up for every kill, also of an app at its own limit on a machine with memory to spare:
+    # "low" is when the machine itself had next to nothing left.
+    q["kernel"] = f"increase(node_vmstat_oom_kill{back}) > 0"
+    q["low"] = (f"min_over_time(node_memory_MemAvailable_bytes{back}) / on (instance) node_memory_MemTotal_bytes"
+                f" < {MACHINE_LOW}")
     q["gpu_temp"] = "nvidia_smi_temperature_gpu"
     q["gpu_pods"] = GPU_POD
     return q
@@ -64,7 +70,7 @@ def fetch(range_key):
 
     raw, errors = {}, []
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        futs = {k: pool.submit(ask, e) for k, e in queries().items()}
+        futs = {k: pool.submit(ask, e) for k, e in queries(step).items()}
         for k, f in futs.items():
             try:
                 raw[k] = f.result()
@@ -303,14 +309,18 @@ def short_rank(rank):
 
 def kills(raw, week):
     """Killed for memory or pushed out in this range: when, which, by whom and why."""
-    kernel = {}
+    where = {(m.get("namespace"), m.get("pod")): m.get("node") or "" for m, _ in raw.get("where", [])}
+    low = {(m.get("instance"), t) for m, pts in raw.get("low", []) for t, _ in pts}
+    kernel, own_limit = {}, {}               # the kernel's kills: the machine was out of memory, or only the program was
     for m, pts in raw.get("kernel", []):
-        kernel.setdefault(m.get("instance"), []).extend(t for t, v in pts if v)
+        node = m.get("instance")
+        for t in (t for t, v in pts if v):
+            (kernel if (node, t) in low else own_limit).setdefault(node, []).append(t)
     out = []
     for o in (week or {}).get("ooms", []):
         if not o["at"] or o["at"] < raw["start"]:
             continue
-        node = ""
+        node = where.get(("apps", o["pod"]), "")
         for rs in (week or {}).get("runs", {}).values():
             for r in rs:
                 if r["job"] and o["pod"].startswith(r["job"]):
@@ -331,6 +341,13 @@ def kills(raw, week):
         for t in segments({node: ts}, raw["step"], raw["end"])[node]:
             out.append({"at": t[0], "name": MACHINE_NAMES.get(node, node), "kind": "machine",
                         "what": "ran out of memory", "why": "the kernel killed a program to free memory", "node": node})
+    listed = [(k["node"], k["at"]) for k in out if k["what"] == "killed for memory"]
+    for node, ts in own_limit.items():
+        for a, b in segments({node: ts}, raw["step"], raw["end"])[node]:
+            if not any(n == node and a - 2 * raw["step"] <= at <= b for n, at in listed):     # not named above
+                out.append({"at": a, "name": MACHINE_NAMES.get(node, node), "kind": "machine",
+                            "what": "killed a program for memory", "node": node,
+                            "why": "the program went over its own limit; the machine had memory left"})
     return sorted(out, key=lambda k: -k["at"])
 
 

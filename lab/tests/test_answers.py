@@ -43,6 +43,7 @@ def ans_raw():
         "pushed": [({"namespace": "apps", "pod": "bg-taste-match-fetch-29923685-bphpf", "reason": "PreemptionByScheduler"},
                     [(START + 2 * STEP, 1.0)])],
         "kernel": [({"instance": srv}, [(START + 3 * STEP, 1.0)])],
+        "low": [({"instance": srv}, [(START + 3 * STEP, 0.05)])],
         f"temp:{srv}": [({}, pts(60, 61, 62, 63, 62, 61, 60))],
         "gpu_pods": [({"pod": "bg-taste-match-gpu-29924595-xc5mt"}, pts(0, 90, 95, 0, 0, 0, 0))],
     }
@@ -76,6 +77,27 @@ def test_kills_timeline_heat():
     runs = acer["email-remove"]["segs"]                             # a job's bars are its runs (one a minute here)
     assert len(runs) >= 8 and {x[2] for x in runs} <= {"running", "failed"}       # the range is the last 30 min
     assert [s["name"] for s in d["heat"]["series"]] == ["Server"] and d["gpu"]["series"][0]["name"] == "bg-taste-match-gpu"
+
+
+def test_a_kill_by_a_full_machine_is_not_the_apps_fault():
+    """The server ran out of memory at step 3 and the kernel picked an app that was far under its own limit."""
+    kill = {"at": START + 3 * STEP, "name": "fm-controller", "kind": "app", "pod": "fm-controller-88b97b7f-t4xdl",
+            "limit": 4 * G, "peak": 1.2 * G, "after": None}
+    k = next(k for k in answers.kills(ans_raw(), {"runs": {}, "ooms": [kill]}) if k["name"] == "fm-controller")
+    assert k["why"] == "the machine ran out of memory and the kernel picked it" and k["node"] == "moudimash99"
+
+
+def test_an_app_at_its_own_limit_does_not_empty_the_machine():
+    """The kernel counts every kill; the Acer had half its memory free when one app went over its limit."""
+    acer, at = "acer-laptop", START + 3 * STEP
+    r = {**ans_raw(), "kernel": [({"instance": acer}, [(at, 1.0), (at + STEP, 1.0)])], "low": []}
+    k = next(k for k in answers.kills(r, None) if k["kind"] == "machine")
+    assert k["name"] == "Acer" and k["what"] == "killed a program for memory" and "had memory left" in k["why"]
+    kill = {"at": at - 40.0, "name": "frigate", "kind": "app", "pod": "frigate-64b885b9c7-rf2bv", "limit": 2 * G,
+            "peak": 1.2 * G, "after": None}                    # it jumped past its limit between two readings
+    ks = [k for k in answers.kills(r, {"runs": {}, "ooms": [kill]}) if k["what"] != "pushed out"]
+    assert [(k["name"], k["why"]) for k in ks] == [("frigate", "it went over its own limit of 2.0 GB")]
+    assert "[1800s]" in answers.queries(1800)["kernel"]         # a week has a point every 30 min: none falls between
 
 
 def test_an_old_kill_leaves_no_mark():
