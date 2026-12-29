@@ -55,6 +55,7 @@ keep = ("id", "name", "n", "lent", "rank_n", "rated", "corr", "match", "low", "h
 json.dump({"user": {str(g): v for g, v in mine.items()},
            "ures": {str(g): v for g, v in (results[0]["ures"] if results else {}).items()},
            "enough": getattr(score, "ENOUGH", None), "shrink": getattr(score, "SHRINK", None),
+           "chances": getattr(score, "CHANCES", None),
            "channels": [{k: r.get(k) for k in keep} for r in channels], "rate_next": rate, "rate_error": rate_error,
            "reviewers": [dict({k: r.get(k) for k in keep}, rres={str(g): v for g, v in r["rres"].items()},
                               points={str(g): v for g, v in r["points"].items()},
@@ -119,6 +120,25 @@ def lead(s):
     return next((r for r in s["ranked"] + s["channels"] if way(r) == 1), None)
 
 
+def outlook(s, scored):
+    """What can be said for someone with this many rated games that the hosts have scored -> {few, limit, chance}.
+    few: too few ratings to say anything. limit: how many it takes. chance: with this many, somebody is named a match for
+    so many people in 100 (bg-taste-match's score.CHANCES, measured by its how_sure.py). An older score.py has no such
+    table: then few means that nobody can reach the shared games a match needs, and chance is None."""
+    r = rules(s)
+    table = r.get("chances") or []
+    limit = max(r["enough"], (table[0][0] or 0) if table else 0)
+    chance = next((c for below, c in table if below is None or scored < below), None)
+    return {"few": scored < limit and lead(s) is None, "limit": limit, "chance": chance}
+
+
+def not_rated(s, n=6):
+    """The games most hosts have scored that this person hasn't rated: rating the ones they know helps most."""
+    data = games.get().data or {}
+    rows = sorted((g for i, g in data.items() if i not in s["user"]), key=lambda g: (-len(g["hosts"]), -g["verdicts"]))
+    return [{"id": g["gid"], "name": g["name"], "hosts": len(g["hosts"])} for g in rows[:n]]
+
+
 _score_lock = threading.Lock()     # one score.py at a time: the owner's refresh and a visitor's never overlap
 
 
@@ -181,7 +201,8 @@ def build(raw, username):
             if p["id"] not in user]
     return {"user": user, "ures": {int(g): v for g, v in raw["ures"].items()}, "reviewers": reviewers,
             "by_id": {r["id"]: r for r in reviewers}, "ranked": ranked, "channels": channels, "rate_next": rate,
-            "rules": {"honest": honest, "enough": enough, "shrink": raw.get("shrink") or 10},
+            "rules": {"honest": honest, "enough": enough, "shrink": raw.get("shrink") or 10,
+                      **({"chances": raw["chances"]} if honest and raw.get("chances") else {})},
             "at": time.time(), "username": username}
 
 

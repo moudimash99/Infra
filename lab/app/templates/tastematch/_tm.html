@@ -27,6 +27,18 @@
 <div class="tm-scale" aria-hidden="true"><span>Opposite taste</span><span class="z">0</span><span>Same taste</span></div>
 {%- endmacro %}
 
+{#- How often somebody is named a match at all, by how many of a person's games the hosts have scored -#}
+{% macro chances(table, scored=None) -%}
+<div class="tm-calc mt-3" role="list" aria-label="How often a match is found, by how many of your games the reviewers have scored">
+{%- set low = namespace(v=0, hit=False) -%}
+{%- for below, c in table -%}
+{%- set here = scored is not none and not low.hit and (below is none or scored < below) -%}{%- if here %}{% set low.hit = True %}{% endif -%}
+<span role="listitem"{% if here %} class="res"{% endif %}><small>{{ ("under " ~ below) if loop.first else ((low.v ~ " to " ~ (below - 1)) if below else (low.v ~ " or more")) }} games</small><b>{{ c }} in 100</b></span>
+{%- set low.v = below or 0 -%}
+{%- endfor -%}
+</div>
+{%- endmacro %}
+
 {#- A list row's bar; the range in figures too, where score.py's range is one to rely on -#}
 {% macro rowbar(r) -%}
 <span class="tm-rowbar">{{ meter(r.match, r.low, r.high) }}</span>{% if r.says %}<span class="tm-range">likely {{ signed(r.low) }} to {{ signed(r.high) }}</span>{% endif %}

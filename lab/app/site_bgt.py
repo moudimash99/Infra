@@ -184,10 +184,12 @@ def visitor(request: Request, name: str):
     if not s:
         return page(request, "tastematch/visitor_wait.html", active="/find", uname=name, st=st)
     things = taste.things.get().data or {}
+    scored = len(set(s["user"]) & insights.reviewed_ids(s))
+    look = taste.outlook(s, scored)
     return page(request, "tastematch/visitor.html", active="/find", uname=s["username"], s=s, st=st, things=things,
                 UQ="?u=" + quote(s["username"]),
                 taste_prof=insights.taste_profile(s),
-                with_reviews=len(set(s["user"]) & insights.reviewed_ids(s)),
+                with_reviews=scored, look=look, next_games=taste.not_rated(s) if look["few"] else [],
                 thin=[r for r in s["reviewers"] if 0 < r["n"] and not r["ranked"]])
 
 

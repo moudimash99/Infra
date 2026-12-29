@@ -6,20 +6,21 @@
 <section class="tm-find">
   <span class="eyebrow">Taste Match</span>
   <h1 class="tm-find-title">Which board game reviewers share your taste?</h1>
-  <p class="soft tm-find-lede">Enter your BoardGameGeek username. Your ratings are compared with the scores YouTube reviewers gave in their videos, and you get the hosts whose taste follows yours, and the games they love that you haven't played.</p>
+  <p class="soft tm-find-lede">Enter your BoardGameGeek username. We compare your ratings with what YouTube reviewers said about the same games.</p>
   {% if error %}{{ alert(error, "warn") }}{% endif %}
   <form class="tm-find-form" action="{{ R }}/find" method="get" role="search">
     <label class="sr-only" for="bgg-name">BoardGameGeek username</label>
     <input class="input" id="bgg-name" name="name" value="{{ uname }}" placeholder="Your BoardGameGeek username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="40" required>
     <button class="btn primary" type="submit">{{ icon("search") }}Find my reviewers</button>
   </form>
-  <p class="xs muted">Only your public ratings are read. Nothing is posted to BoardGameGeek. It takes about a minute.</p>
+  <p class="small soft"><b>You need about 100 rated games.</b> With fewer it is too few to tell, and even then "no sure match" is the usual answer. The more you have rated, the better the odds.</p>
+  <p class="xs muted">We read only your public ratings and post nothing. Your ratings and result are deleted after a day. <a href="{{ R }}/about">How it works</a></p>
 </section>
 
 <section class="section grid md-3 gap-lg">
-  {% for ic, title, text in [("video", "Reviews, listened to", "Reviews from " ~ ((stats.data.channels if stats.data else 25)) ~ " channels are transcribed, and each host's verdict on each game is read from what they said."),
+  {% for ic, title, text in [("video", "Reviews, listened to", "Reviews" ~ ((" from " ~ stats.data.channels ~ " YouTube channels") if stats.data else "") ~ " are transcribed, and a language model reads each host's verdict on each game from what they said. It can be wrong: every score links to its video."),
                              ("users", "Matched on taste, not hype", "Loving a game everyone loves says little. What counts is where you and a host both go above or below BGG's average."),
-                             ("trending-up", "Evidence decides", "The more games you share, the more a match counts: a perfect agreement on 5 games counts the same as a fair one on 40.")] %}
+                             ("trending-up", "Better no answer than a wrong one", "On a few shared games any number can be chance. A host is called a match only when chance is an unlikely explanation.")] %}
   <div class="card"><span class="tm-feat-ic">{{ icon(ic) }}</span><h3 class="mt-3 mb-2">{{ title }}</h3><p class="small soft">{{ text }}</p></div>
   {% endfor %}
 </section>

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_m.html" import page_head %}
+{% from "tastematch/_tm.html" import chances with context %}
 {% block title %}How it works · Taste Match{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/tastematch.css?v={{ STATIC_V }}">{% endblock %}
 {% block main %}
@@ -8,7 +9,7 @@
 <div class="tm-prose">
   <section class="card">
     <h2>1. The reviews</h2>
-    <p>Taste Match follows {{ stats.data.channels if stats.data else "25" }} YouTube board game channels. Each review's audio is transcribed (Whisper, or YouTube's own captions), and the voices are told apart so a score goes to the host who said it.</p>
+    <p>Taste Match has scores from {{ stats.data.channels if stats.data else "several" }} YouTube board game channel{{ "s" if not stats.data or stats.data.channels != 1 }}. Each review's audio is transcribed (Whisper, or YouTube's own captions), and the voices are told apart so a score goes to the host who said it.</p>
     <p>A language model then reads each transcript and writes down every verdict: which game, which host, how much they liked it on a 1–5 scale, and the sentence that shows it. Every score links to its video and quote, so you can check it.</p>
     <p class="small soft">These scores are an automatic reading of what was said, not ratings the hosts published. They can be wrong. A host's score that doesn't sound right can be checked against the video in one click.</p>
   </section>
@@ -24,7 +25,11 @@
     <div class="tm-calc mt-3">{% for n in (6, 20, 40) %}<span><small>{{ n }}{{ " solid" if loop.first }} games</small><b>{{ (n / (n + k) * 100 + 0.01) | round | int }}%</b></span>{% endfor %}</div>
     <p class="mt-3">So a perfect agreement on 5 games counts the same as a fair one (+{{ "%.1f" | format((5 / (5 + k)) / (40 / (40 + k))) }}) on 40, a good agreement on many games scores highest, and a clear disagreement on many games lands far below zero. To be ranked, a host needs {{ rules.enough }} of your games: each one they rated themselves counts 1, each one only the team's verdict covers counts its weight.</p>
     {% if rules.honest %}<p>On fewer than {{ rules.enough }} shared games, chance moves the number as much as taste does, so the page says "too few shared games to tell". With enough games, a host is called a match only when the whole likely range is above 0. Channels are ranked too, with all their hosts as one reviewer: more shared games, so a surer answer, but not which host.</p>
-    <p class="small soft">The true match lies in the likely range on each bar 95 times in 100.</p>
+    <p class="small soft">The true match lies in the likely range on each bar about 95 times in 100, if people differ from the hosts as much as the hosts differ from each other. That is the best guess we have: nobody can look the true match up.</p>
+    {% if rules.chances %}<p>How often does anybody get a match? It depends on how many of your games the reviewers have scored. Tested in December 2026 with made-up visitors on the real lists of who scored what:</p>
+    {{ chances(rules.chances) }}
+    <p class="mt-3">As a rough guide, 100 rated games on BGG give 45 to 70 that a reviewer has scored, and 300 give 120 to 190. When a host was named, he or she really leaned the visitor's way 99 times in 100. If no host were like the visitor at all, chance alone would still name one for 1 to 7 in 100.</p>
+    <p class="small soft">And without a sure match, don't read much into the numbers: when we cut one real collection of 143 ratings in two halves, a host's match had the same sign in both only about half the time, like a coin.</p>{% endif %}
     {% else %}<p class="small soft">The likely range on each bar is where 8 in 10 reshuffles of your shared games put the match.</p>{% endif %}
   </section>
   <section class="card">
@@ -35,7 +40,8 @@
   </section>
   <section class="card">
     <h2>5. What it can and can't tell you</h2>
-    <p>We tested it in November 2026 on a collection of 143 rated games, hiding one game at a time and guessing it. BGG's average, put on the person's own scale, misses by 0.59 points out of 5 on average. Adding the person's taste profile (the kinds of game, designers and mechanics they rate above or below that) brings it to 0.58. Adding the reviewers' scores made the guess no better: 0.60 at best, and up to 0.72 depending on how they are added.</p>
+    <p>We tested it in November 2026 on a collection of 143 rated games, hiding one game at a time and guessing it. BGG's average, put on the person's own scale, misses by 0.59 points out of 5 on average. Adding the person's taste profile (the kinds of game, designers and mechanics they rate above or below that) brings it to 0.58, too small a difference to count. Adding the reviewers' scores made the guess no better: 0.60 at best, and up to 0.72 depending on how they are added.</p>
+    <p>In December 2026 we asked the question that matters more: of ten games, which one will this person like most? Picking the one with the best BGG average got a game they rate 8.16 out of 10. Nothing we tried did reliably better, the reviewers' scores included.</p>
     <p>So Taste Match doesn't promise a forecast from the reviewers. It shows which hosts lean your way and on which games, what they actually said, and where your own taste leans, with every number traceable to a video. As more reviews are read, these tests will be run again.</p>
   </section>
   <section class="card">

@@ -493,7 +493,7 @@ def test_page_names_no_match_without_support(lab, monkeypatch):
                                                 "id": "susd", "name": "susd", "n": 40, "says": "shares your taste"}])
     monkeypatch.setattr(taste, "stats", Fixed({}))
     monkeypatch.setattr(taste, "things", Fixed({}))
-    monkeypatch.setattr(visitors, "fetch_ratings", lambda name: {13: 6.5})
+    monkeypatch.setattr(visitors, "fetch_ratings", lambda name: {g: 6.5 for g in range(1, 7)})
     monkeypatch.setattr(taste, "run_score", lambda ratings=None, timeout=0, **k: raw)
     visitors.ask("Some Body")
     visitors.run(visitors._q.get())
@@ -501,11 +501,46 @@ def test_page_names_no_match_without_support(lab, monkeypatch):
     t = c.get("/u/Some Body").text
     assert "The whole channel" in t and "Shut Up &amp; Sit Down</h2>" in t and "By channel" in t       # a channel is sure
     assert "You share fewer than 30 rated games with every host" in t and "/reviewers?show" not in t
+    assert "likely between +0.20 and +0.40" in t
     raw["channels"][0]["says"] = "no clear match either way"
     monkeypatch.setattr(visitors, "_parsed", {})
     monkeypatch.setattr(visitors, "result", lambda name: taste.build({**raw_result(), **raw}, name))
     t = c.get("/u/Some Body").text
-    assert "Nobody yet" in t and "No host shares 30 or more of your games yet" in t
+    assert "Too few ratings to say" in t and "scored 6 of your 6 rated games. Under 30," in t       # by counting alone
+    assert "Who scored your games" in t and "By channel" not in t and "in 100" not in t             # an older score.py
+    raw["chances"] = [[45, 1], [80, 7], [None, 53]]
+    t = c.get("/u/Some Body").text
+    assert "Under 45," in t and "takes about 50 rated games" in t and '<small>45 to 79 games</small><b>7 in 100</b>' in t
+    assert 'class="res"><small>under 45 games' in t and "80 or more games" in t
+
+
+def test_what_can_be_said_grows_with_the_games_the_hosts_scored():
+    s = {"rules": {"honest": True, "enough": 30, "shrink": 25, "chances": [[45, 1], [80, 7], [None, 53]]}, "ranked": [], "channels": []}
+    look = lambda n, **more: {k: v for k, v in taste.outlook({**s, **more}, n).items() if k in ("few", "limit", "chance")}
+    assert look(44) == {"few": True, "limit": 45, "chance": 1} and look(45) == {"few": False, "limit": 45, "chance": 7}
+    assert look(500)["chance"] == 53
+    assert look(40, channels=[{"says": "shares your taste", "match": .5}])["few"] is False     # a sure match is said anyway
+    older = {**s, "rules": {"honest": True, "enough": 30, "shrink": 25}}
+    assert taste.outlook(older, 29) == {"few": True, "limit": 30, "chance": None}
+    assert taste.outlook(older, 30)["few"] is False
+
+
+def test_with_enough_games_and_no_sure_match_the_page_says_how_usual_that_is(lab, monkeypatch):
+    from starlette.testclient import TestClient
+    from app import site_bgt
+    raw, many = raw_result(), range(1, 61)
+    raw.update(enough=30, shrink=25, chances=[[45, 1], [80, 7], [None, 53]], user={str(g): [8, 7, 1] for g in many},
+               ures={str(g): 1.0 for g in many})
+    raw["reviewers"][0].update(says="no clear match either way", n=60, rank_n=60, rres={str(g): .5 for g in many},
+                               points={str(g): [4, 3.5, 1.0] for g in many})
+    monkeypatch.setattr(taste, "things", Fixed({}))
+    monkeypatch.setattr(visitors, "fetch_ratings", lambda name: {13: 6.5})
+    monkeypatch.setattr(taste, "run_score", lambda ratings=None, timeout=0, **k: raw)
+    visitors.ask("Some Body")
+    visitors.run(visitors._q.get())
+    t = TestClient(site_bgt.app).get("/u/Some Body").text
+    assert "Nobody yet" in t and "for about 7 people in 100" in t and 'class="res"><small>45 to 79 games' in t
+    assert "the order of the others can be chance" in t
 
 
 # ---- through our own game service (BGG_API) -------------------------------------------------------------------------
