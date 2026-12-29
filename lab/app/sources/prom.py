@@ -9,14 +9,15 @@ from ..config import ALERTMANAGER, PROMETHEUS
 
 class Client(httpx.Client):
     """A page asks Prometheus over a hundred questions. When it takes them but never answers (its machine swaps or
-    is gone), waiting 10 seconds for each batch made the first page take minutes: after two waits in a row without
-    an answer in between, that server isn't asked for half a minute, and the pages show their last good numbers."""
+    is gone), waiting 10 seconds for each batch made the first page take minutes: after two waits during which it
+    answered nobody, that server isn't asked for half a minute, and the pages show their last good numbers."""
     PAUSE_S = 30
     SLOW_S = 2              # a refused connection comes back at once and costs a page nothing
 
     def __init__(self, **kw):
         super().__init__(**kw)
         self._silent = {}   # server -> (waits in a row, when the last one ended)
+        self._answered = {} # server -> when it last answered anything
 
     def get(self, url, **kw):
         server = httpx.URL(url).netloc
@@ -27,9 +28,10 @@ class Client(httpx.Client):
         try:
             r = super().get(url, **kw)
         except httpx.TransportError:
-            if time.time() - t >= self.SLOW_S:
+            if time.time() - t >= self.SLOW_S and self._answered.get(server, 0) < t:
                 self._silent[server] = (self._silent.get(server, (0, 0))[0] + 1, time.time())
             raise
+        self._answered[server] = time.time()
         self._silent.pop(server, None)
         return r
 

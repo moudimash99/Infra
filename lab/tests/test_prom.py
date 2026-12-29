@@ -2,7 +2,8 @@
 import socket
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
 import pytest
@@ -50,13 +51,19 @@ def test_one_slow_question_does_not_silence_the_others(monkeypatch):
         def log_message(self, *a):
             pass
 
-    server = HTTPServer(("127.0.0.1", 0), Quick)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Quick)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setattr(prom, "PROMETHEUS", f"http://127.0.0.1:{server.server_port}")
     client = prom.Client(timeout=.3)
     client.SLOW_S = .2
     monkeypatch.setattr(prom, "_http", client)
     try:
+        with ThreadPoolExecutor(3) as pool:                                # two heavy ones side by side, others answered
+            heavy = [pool.submit(prom.query, "slow") for _ in range(2)]
+            time.sleep(.1)
+            assert pool.submit(prom.query, "up").result() == [({}, 1.0)]
+            assert all(isinstance(f.exception(), httpx.TimeoutException) for f in heavy)
+        assert prom.query("up") == [({}, 1.0)]
         for _ in range(3):
             with pytest.raises(httpx.TimeoutException):
                 prom.query("slow")
