@@ -1,0 +1,82 @@
+# The game service: the one program that talks to BoardGameGeek for BoardXplorer, the lab (Taste Match's "Find yours"),
+# BoardGameFinder and Taste Match's jobs (repo bgg-core: bggcore/service.py, docs/game-service-design.md).
+# It answers at BoardGameGeek's own paths: http://game-service.apps.svc:8790/xmlapi2/. What it does now: /status there.
+# No Ingress on purpose: it has no login, so only pods can reach it.
+# An app uses it when BGG_API holds that address (commented out in boardxplorer.yaml, boardgamefinder.yaml,
+# bg-taste-match.yaml and tools/lab.yaml). Uncomment the line to turn it on, comment it again to go back: nothing is moved.
+# Runs on the Acer, next to every app that asks it: no call crosses the Wi-Fi, and when the Acer is off nobody asks.
+# Before this file reaches main (Flux applies it within 10 minutes):
+#   1. On the server, in a clone of bgg-core: docker build -t game-service:<tag> .   then load it on the Acer (README,
+#      "For an app on the Acer") and set the tag below.
+#   2. On the Acer: sudo install -d -o 10001 -g 10001 /srv/apps/game-service
+# The token is the one BoardXplorer has (Secret boardxplorer-env); nothing new to create.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: game-service
+  namespace: apps
+  labels: { app: game-service }
+spec:
+  # Never two copies: the pace towards BoardGameGeek is kept inside the process, so two would ask twice as fast on one
+  # token, and they would write the same SQLite file. Recreate stops the old one before the new one starts.
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: game-service }
+  template:
+    metadata:
+      labels: { app: game-service }
+    spec:
+      nodeSelector: { kubernetes.io/hostname: acer-laptop }
+      tolerations:
+        - { key: dedicated, value: worker, effect: NoSchedule }
+      automountServiceAccountToken: false
+      securityContext: { runAsUser: 10001, runAsGroup: 10001, runAsNonRoot: true }
+      priorityClassName: homelab-critical   # the sites need it for a shelf they have not seen
+      terminationGracePeriodSeconds: 5      # it has nothing to finish: every answer is saved when it comes in
+      containers:
+        - name: game-service
+          image: docker.io/library/game-service:SET-THE-TAG
+          imagePullPolicy: Never
+          env:
+            - name: BGG_TOKEN
+              valueFrom: { secretKeyRef: { name: boardxplorer-env, key: BGG_TOKEN } }
+            # Seconds between two calls to BoardGameGeek, for all apps together.
+            - { name: BGG_PACE, value: "2.5" }
+          ports:
+            - { name: http, containerPort: 8790 }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          # 200 also while BoardGameGeek is down (a restart would not help); 503 when the part that calls it has died.
+          readinessProbe:
+            httpGet: { path: /status, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /status, port: http }
+            periodSeconds: 60
+            timeoutSeconds: 10
+            failureThreshold: 3
+          resources:
+            # Measured on the PC, 2026-12-29, with 2,484 real games: 28 MB empty, 40-60 while 9 people load 300 games each,
+            # 126 at the most (five questions for 1,000 games in the same second). Processor: nothing while idle, 23 s for all of
+            # that together; no limit on it, as for the other services here.
+            requests: { cpu: 10m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 16Mi }
+        - name: data
+          # games.db: every game, shelf and search asked for so far. Not in the nightly backup: it fills itself again.
+          hostPath: { path: /srv/apps/game-service, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: game-service
+  namespace: apps
+spec:
+  selector: { app: game-service }
+  ports:
+    - { name: http, port: 8790, targetPort: http }

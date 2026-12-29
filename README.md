@@ -145,6 +145,7 @@ X-Forwarded-Proto that nginx sets; without it every visitor looks like 10.42.0.1
 | boardxplorer | boardxplorer.machaka.net | Acer | `/srv/apps/boardxplorer` |
 | unmatched | unmatched.machaka.net | Acer | `/srv/apps/unmatched` |
 | couch-games | couch.machaka.net (no Cloudflare login on purpose: the site asks for its own password) | server | `/srv/apps/couch-games` |
+| game-service | none: only pods can reach it (`http://game-service.apps.svc:8790`), it has no login. Asks BoardGameGeek for the board game apps whose `BGG_API` is set | Acer | `/srv/apps/game-service` |
 | website | machaka.net, mohammad.machaka.net | server | `~/Personal-Website/tracking-data` |
 | frigate | http://192.168.1.93:5000 (home network only) | Acer | `/srv/apps/frigate/config`, `/var/lib/frigate/media` |
 | freemotion-hub | freemotion.machaka.net; agents on port 8791 of the server (hostPort, over Tailscale) | server | `/srv/apps/freemotion-hub` |

@@ -46,6 +46,13 @@ data:
           app: boardxplorer
           podSelector: app=boardxplorer
           siteMonitor: http://boardxplorer.apps.svc
+      - Game service:
+          description: Asks BoardGameGeek for all the board game apps
+          icon: mdi-database-sync
+          namespace: apps
+          app: game-service
+          podSelector: app=game-service
+          siteMonitor: http://game-service.apps.svc:8790/status
       - Unmatched:
           href: https://unmatched.machaka.net
           description: Fighter matcher, guides and tournaments
@@ -456,6 +463,12 @@ data:
        "what": "BoardGameGeek collection explorer (Django + SQLite)",
        "url": "https://boardxplorer.machaka.net"
       },
+      "game-service": {
+       "group": "Board games",
+       "title": "Game service",
+       "what": "Asks BoardGameGeek for all the board game apps: one token, one pace, one copy of every game",
+       "url": null
+      },
       "unmatched": {
        "group": "Board games",
        "title": "Unmatched",
@@ -689,6 +702,9 @@ data:
       "apps/Deployment/boardxplorer": {
        "service": "boardxplorer"
       },
+      "apps/Deployment/game-service": {
+       "service": "game-service"
+      },
       "apps/Deployment/unmatched": {
        "service": "unmatched"
       },
@@ -917,6 +933,7 @@ data:
       "fm-webllm-waker": "Starts and stops fm-webllm",
       "freemotion-hub": "Free Motion's dashboard",
       "frigate": "Cat camera recorder: records and detects",
+      "game-service": "Asks BoardGameGeek for all the board game apps: one token, one pace, one copy of every game",
       "gpu-procs": "Which program is on the GPU",
       "grafana": "Grafana's dashboards",
       "homepage": "The lab.machaka.net menu",

@@ -58,6 +58,9 @@ spec:
                 - secretRef: { name: boardgamefinder }
               env:
                 - { name: FM_LLM_URL, value: "http://192.168.1.116:8792" }
+                # BoardGameGeek by way of our game service (k8s/apps/game-service). On: uncomment the line and push; back off:
+                # comment it again. Needs an image with BGG_API in its code (branch claude/use-game-service).
+                # - { name: BGG_API, value: "http://game-service.apps.svc:8790/xmlapi2/" }
                 - { name: BGF_NO_OKKAZEO, value: "1" }   # any Okkazeo page load raises; Okkazeo hosts don't resolve
               volumeMounts:
                 - { name: data, mountPath: /app/data }

@@ -293,6 +293,9 @@ spec:
                 # Motion and the owner by day.
                 - { name: GEMINI_BACKEND, value: fm }
                 - { name: FM_LLM_URL, value: "http://192.168.1.116:8792" }
+                # BoardGameGeek by way of our game service (k8s/apps/game-service). On: uncomment the line and push; back off:
+                # comment it again. Needs an image built with the bgg-core that knows BGG_API (branch claude/one-game-service).
+                # - { name: BGG_API, value: "http://game-service.apps.svc:8790/xmlapi2/" }
                 - { name: FM_LLM_MODEL, value: claude-haiku }
                 - { name: FM_LLM_PROJECT, value: bg-taste-match }
                 - { name: FM_LLM_SPOOL, value: /work/fm-llm-spool }
@@ -336,6 +339,9 @@ spec:
           env:
             - { name: GEMINI_BACKEND, value: fm }
             - { name: FM_LLM_URL, value: "http://192.168.1.116:8792" }
+            # BoardGameGeek by way of our game service (k8s/apps/game-service). On: uncomment the line and push; back off:
+            # comment it again. Needs an image built with the bgg-core that knows BGG_API (branch claude/one-game-service).
+            # - { name: BGG_API, value: "http://game-service.apps.svc:8790/xmlapi2/" }
             - { name: FM_LLM_MODEL, value: gemini-pro }
           volumeMounts:
             - { name: work, mountPath: /work }

@@ -151,6 +151,40 @@
     description: BoardGameGeek collection explorer
     ping: http://boardxplorer.apps.svc
 
+- name: game-service
+  what: "Asks BoardGameGeek for all the board game apps: one token, one pace, one copy of every game. Answers in BoardGameGeek's own XML."
+  kind: tool
+  system: board-games
+  owner: games-web
+  lifecycle: experimental
+  depends_on: []
+  runs: k8s apps/Deployment game-service on acer-laptop
+  manifest: Infra/k8s/apps/game-service/game-service.yaml
+  image: "game-service, built on the server from bgg-core's Dockerfile (pull Never)"
+  schedule: null
+  url: "http://game-service.apps.svc:8790/xmlapi2/ (pods only: no login, so no Ingress); /status says what it is doing"
+  data:
+    - "hostPath /srv/apps/game-service on the Acer (games.db: every game, shelf and search asked for so far; not in the nightly backup, it fills itself again)"
+    - "Secret apps/boardxplorer-env (BGG_TOKEN only)"
+  code:
+    repo: C:\Users\Moudimash99\Documents\Coding\bgg-core (github.com/moudimash99/bgg-core)
+    branch: main
+  deploy: "Build on the server from a bgg-core clone (tag = commit), docker save, import on the Acer (README \"For an app on the Acer\"), set the tag, push (Flux applies it). The first time also: sudo install -d -o 10001 -g 10001 /srv/apps/game-service on the Acer."
+  check: "Pod Ready (GET /status on :8790: 503 when the part that calls BoardGameGeek has died); /status \"bgg\" is ok, not answering or refuses the token"
+  probes:
+    - {k8s: apps/Deployment/game-service}
+  drift: []
+  notes:
+    - "One copy only: the pace (BGG_PACE, 2.5 s between two calls) is kept inside the process. Two copies would ask twice as fast on one token."
+    - "An app uses it when BGG_API holds its address: a commented line in the manifests of boardxplorer, boardgamefinder, bg-taste-match and lab. Each needs an image whose code knows BGG_API; older code ignores it."
+    - "When it is down, the apps show what they have stored and say so; they do not ask BoardGameGeek themselves."
+  menu:
+    title: Game service
+    icon: mdi-database-sync
+    description: Asks BoardGameGeek for all the board game apps
+    href: null
+    ping: http://game-service.apps.svc:8790/status
+
 - name: unmatched
   what: Unmatched fighter matcher, strategy guides, tournaments and draft rooms for two players on their own phones (Flask + gunicorn).
   kind: web-app

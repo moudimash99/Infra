@@ -29,6 +29,9 @@ spec:
           env:
             - { name: DJANGO_ALLOWED_HOSTS, value: "*" }
             - { name: DJANGO_DB_PATH, value: /data/db.sqlite3 }
+            # BoardGameGeek by way of our game service (game-service.yaml). On: uncomment the line and push; back off:
+            # comment it again. Needs an image with BGG_API in its code (branch claude/use-game-service).
+            # - { name: BGG_API, value: "http://game-service.apps.svc:8790/xmlapi2/" }
           envFrom:
             - secretRef: { name: boardxplorer-env }
           ports:
