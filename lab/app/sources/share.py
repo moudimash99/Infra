@@ -38,7 +38,7 @@ def says(s, with_name=False, kinds=()):
     top = taste.lead(s)
     out = {"day": dt.date.fromtimestamp(s["at"]).isoformat(), "hosts": len(s["reviewers"])}
     if top:
-        out["match"] = {"who": top["name"], "of": top.get("channel_name") or "", "m": round(top["match"], 2),
+        out["match"] = {"id": top["id"], "who": top["name"], "of": top.get("channel_name") or "", "m": round(top["match"], 2),
                         "low": round(top["low"], 2), "high": round(top["high"], 2), "n": top["n"]}
     if with_name:
         out["name"] = s["username"]

@@ -29,7 +29,7 @@
   <div class="hero">
     <span class="eyebrow">Your closest match</span>
     <h2 class="tm-hero-name mt-3">Too few ratings to say</h2>
-    <p class="small soft mt-3">The reviewers here have scored {{ with_reviews }} of your {{ st.rated | comma }} rated games. Under {{ look.limit }}, any number would be mostly chance, so we name nobody.{% if with_reviews >= 5 %} At your rate, {{ look.limit }} takes about {{ (look.limit * st.rated / with_reviews / 10) | round(0, "ceil") | int * 10 }} rated games.{% endif %}</p>
+    <p class="small soft mt-3">The reviewers here have scored {{ with_reviews }} of your {{ st.rated | comma }} rated games. Under {{ look.limit }}, any number is mostly chance, and nobody stands out clearly enough to name.{% if with_reviews >= 5 %} At your rate, {{ look.limit }} takes about {{ (look.limit * st.rated / with_reviews / 10) | round(0, "ceil") | int * 10 }} rated games.{% endif %}</p>
     {% if rules.chances %}<p class="small soft">How often we can name somebody, by how many of your games they have scored:</p>
     {{ chances(rules.chances, with_reviews) }}{% endif %}
   </div>

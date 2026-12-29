@@ -772,6 +772,8 @@ def test_a_shared_link_says_only_what_was_ticked(lab, monkeypatch):
     assert "Paul" in t and "On 60 games" in t and "Some Body" not in t and "Economic" not in t and "/u/" not in t
     t = c.get(full).text
     assert "Some Body and Paul rate games alike" in t and "Economic" in t
+    assert share.unpack(share.pack({"day": "2026-12-29"})) == {"day": "2026-12-29"} and share.unpack("x." + plain[-22:]) is None
+    assert "Worked out on 29 December 2026" in c.get("/s/" + share.pack({"day": "2026-12-29", "hosts": 38})).text
     assert c.get(plain[:-1] + ("A" if plain[-1] != "A" else "B")).status_code == 404                # nobody writes their own
     assert access.open_path(full) and access.open_path("/u/Some Body/share") and not access.open_path("/s/../pipeline")
     assert c.get("/u/Some Body/share", follow_redirects=False).headers["location"] == "/u/Some%20Body"
