@@ -3,7 +3,8 @@
 # is mounted read-only for the disks. Port 9110, since the old Docker node-exporter (~/Infra, which
 # only sees its own container network) still holds 9100.
 # The textfile collector reads /var/lib/node-exporter/textfile on each machine: stamps the nightly backups write
-# (k8s/apps/backups: homelab_backup_newest_copy_timestamp_seconds, alert FreeMotionRecordsNotCopied).
+# (k8s/apps/backups: homelab_backup_newest_copy_timestamp_seconds, alert FreeMotionRecordsNotCopied), and ext4.prom:
+# the damage ext4 has found on each disk (container ext4-errors, alert NodeFilesystemDamaged).
 apiVersion: apps/v1
 kind: DaemonSet
 metadata:
@@ -40,6 +41,35 @@ spec:
           resources:
             requests: { cpu: 10m, memory: 24Mi }
             limits: { memory: 64Mi }
+        # ext4 counts every damaged file or folder it meets (a wrong checksum) in /sys/fs/ext4/<device>, and goes on
+        # working. node-exporter has no collector for it, so this writes it once a minute as a textfile. The count is
+        # kept on the disk itself: a restart doesn't clear it, a repair by fsck does. "sh" is the image's own busybox.
+        - name: ext4-errors
+          image: prom/node-exporter:v1.12.1
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              one() {   # one <metric> <file in /sys> <help>
+                echo "# HELP $1 $3"
+                echo "# TYPE $1 gauge"
+                for d in /sys/fs/ext4/*/; do
+                  [ -r "$d$2" ] || continue
+                  n=${d%/}
+                  echo "$1{device=\"${n##*/}\"} $(cat "$d$2")"
+                done
+              }
+              while :; do
+                { one homelab_ext4_errors errors_count "Damage ext4 has met on this disk since the last fsck repair."
+                  one homelab_ext4_last_error_timestamp_seconds last_error_time "When ext4 last met damage (0: never)."
+                } > /textfile/.ext4.tmp && mv /textfile/.ext4.tmp /textfile/ext4.prom   # only *.prom is read
+                sleep 60
+              done
+          securityContext: { runAsUser: 0, runAsNonRoot: false }   # the folder belongs to root
+          volumeMounts:
+            - { name: textfile, mountPath: /textfile }
+          resources:
+            requests: { cpu: 1m, memory: 4Mi }
+            limits: { memory: 16Mi }
       volumes:
         - name: root
           hostPath: { path: / }
