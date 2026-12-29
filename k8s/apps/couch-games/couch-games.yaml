@@ -4,7 +4,7 @@
 # Image: built on the server from the couch-games repo by its scripts/deploy.sh, tag = commit (pull Never).
 # Secret couch-games-env: PASSWORD_HASH, set by `node scripts/password.js` in that repo. Without it the site runs but
 # nobody gets past the password page.
-# Server only: no toleration for the Acer, whose memory is booked full. Uses ~60 MB.
+# Server only: no toleration for the Acer, whose memory is booked full. Uses ~165 MB since 2026-12-29 (20 games and their cards are read at the start).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -25,11 +25,11 @@ spec:
       securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
       containers:
         - name: couch-games
-          image: docker.io/library/couch-games:f56b60d
+          image: docker.io/library/couch-games:bc8ec45
           imagePullPolicy: Never
           env:
             - { name: PUBLIC_URL, value: "https://couch.machaka.net" }
-            - { name: NODE_OPTIONS, value: "--max-old-space-size=96" }
+            - { name: NODE_OPTIONS, value: "--max-old-space-size=256" }
           envFrom:
             - secretRef: { name: couch-games-env, optional: true }
           ports:
@@ -48,8 +48,8 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: { drop: [ALL] }
           resources:
-            requests: { cpu: 10m, memory: 64Mi }
-            limits: { memory: 192Mi }
+            requests: { cpu: 10m, memory: 160Mi }
+            limits: { memory: 448Mi }
       volumes:
         - name: rooms
           hostPath: { path: /srv/apps/couch-games, type: Directory }
