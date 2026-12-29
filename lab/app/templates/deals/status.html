@@ -28,7 +28,7 @@
 <section class="section">
   {{ section_head("How fresh the deals are", sub="What BoardGameFinder wrote about its last run, " ~ (st.at | ago) ~ ".") }}
   {% set verdict = {"full": "A normal day", "half": "A bad day: under half the usual pages", "none": "A bad day: no page read", "failed": "The run stopped early"}[st.state] %}
-  <div class="card flush"><div class="list">
+  <div class="card flush facts-list"><div class="list">
     <div class="item"><span class="body"><span class="title">{{ verdict }}</span>
       {% if st.why or (st.bad_nights and st.bad_nights > 1) %}<span class="meta">{{ [st.why, (st.bad_nights ~ " bad runs in a row") if st.bad_nights and st.bad_nights > 1 else ""] | select | join(" · ") }}</span>{% endif %}</span></div>
     {% if st.state != "failed" and st.pages_read is not none %}
