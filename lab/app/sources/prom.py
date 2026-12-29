@@ -25,6 +25,22 @@ def query_range(expr, hours=24, step=600):
     return [(s["metric"], [(float(t), float(v)) for t, v in s["values"]]) for s in r.json()["data"]["result"]]
 
 
+# When a container was last killed for using too much memory: the value is that moment. Kubernetes goes on saying
+# "OOMKilled" for as long as the pod lives (a finished pod: as long as it is kept), so the reason alone says nothing
+# about today.
+_C = "namespace, pod, container"
+OOM_AT = (f'(max by ({_C}) (kube_pod_container_status_last_terminated_timestamp) and on ({_C}) '
+          '(kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1))'
+          f' or (max by ({_C}) (kube_pod_container_status_terminated_reason{{reason="OOMKilled"}} == 1)'
+          ' * on (namespace, pod) group_left () max by (namespace, pod) (kube_pod_completion_time))')
+
+
+def oom_kills(window, step):
+    """The query for each container's last kill for memory (the value: when), pods deleted within `window` included.
+    It also finds older kills: compare the value with the clock."""
+    return f"max by ({_C}) (max_over_time(({OOM_AT})[{window}:{step}]))"
+
+
 def by_instance(expr, label="instance"):
     return {m.get(label, ""): v for m, v in query(expr)}
 

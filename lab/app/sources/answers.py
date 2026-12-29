@@ -45,8 +45,7 @@ def queries():
     q["failed"] = 'max by (namespace, pod) (kube_pod_status_phase{phase="Failed"} == 1)'
     q["where"] = "max by (namespace, pod, node) (kube_pod_info)"
     q["pushed"] = 'max by (namespace, pod, reason) (kube_pod_status_reason{reason=~"PreemptionByScheduler|Evicted"} == 1)'
-    q["oom"] = ('max by (namespace, pod) ((kube_pod_container_status_terminated_reason{reason="OOMKilled"} or '
-                'kube_pod_container_status_last_terminated_reason{reason="OOMKilled"}) == 1)')
+    q["oom"] = f"max by (namespace, pod) ({prom.OOM_AT})"
     q["kernel"] = "increase(node_vmstat_oom_kill[10m]) > 0"
     q["gpu_temp"] = "nvidia_smi_temperature_gpu"
     q["gpu_pods"] = GPU_POD
@@ -244,10 +243,10 @@ def tables(raw, week, rows_by_app, href, P=None, sched=None):
                 {"t": pts[0][0], "text": "pushed out to make room" if m.get("reason") == "PreemptionByScheduler"
                  else "pushed off its machine (short of memory or disk)"})
     for m, pts in raw.get("oom", []):
-        if pts:
-            ns, pod = m.get("namespace"), m.get("pod", "")
+        ns, pod = m.get("namespace"), m.get("pod", "")
+        for at in sorted({v for _, v in pts if start <= v <= until}):       # the value is when it was killed
             marks.setdefault((ns, app_name(pod), where.get((ns, pod), "")), []).append(
-                {"t": pts[0][0], "text": "killed for using too much memory"})
+                {"t": at, "text": "killed for using too much memory"})
     # a pod that waited for room had no machine yet: its wait goes on the row of the machine its app runs on
     home = {(ns, name): r.get("node") for (ns, name), r in rows_by_app.items() if r.get("node")}
     home.update({("apps", cj): n for cj, n in job_node.items() if n})

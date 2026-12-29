@@ -78,6 +78,16 @@ def test_kills_timeline_heat():
     assert [s["name"] for s in d["heat"]["series"]] == ["Server"] and d["gpu"]["series"][0]["name"] == "bg-taste-match-gpu"
 
 
+def test_an_old_kill_leaves_no_mark():
+    """A pod killed 13 days ago still says "OOMKilled" in every sample (their value: when it was killed)."""
+    old, new = START - 13 * 86400.0, START + 2 * STEP + 17.0
+    r = {**ans_raw(), "oom": [({"namespace": "apps", "pod": "frigate-64b885b9c7-rf2bv"}, pts(*[old] * 7))]}
+    frigate = lambda: next(x for x in answers.build(r, None, [], "")["tables"]["acer-laptop"]["rows"] if x["name"] == "frigate")
+    assert frigate()["marks"] == [] and not frigate()["trouble"]
+    r["oom"] = [({"namespace": "apps", "pod": "frigate-64b885b9c7-rf2bv"}, pts(*[old] * 3, *[new] * 4))]
+    assert [m["t"] for m in frigate()["marks"]] == [new]
+
+
 class Fixed:
     def __init__(self, data):
         self.data = data

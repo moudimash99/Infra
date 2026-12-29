@@ -156,8 +156,9 @@ def build(raw, mem, catalog=None, now=None, range_key="24h"):
     qos = {(m.get("namespace"), m.get("pod")): m.get("qos_class") for m, _ in raw.get("qos", [])}
     suspended = {(m.get("namespace"), m.get("cronjob")) for m, _ in raw.get("suspended", [])}
     oom = {}
-    for m, _ in raw.get("oom", []):
-        oom[(m.get("namespace"), app_name(m.get("pod", "")))] = True
+    for m, at in raw.get("oom", []):
+        if now - at <= 86400:
+            oom[(m.get("namespace"), app_name(m.get("pod", "")))] = True
     memrows = {r["detail"]: r for r in (mem or {}).get("rows", []) if r["kind"] == "pod" and r["running"]}
     gone_mem = {(r["detail"].split(" ")[0], r["name"], r["machine"]): r for r in (mem or {}).get("rows", [])
                 if r["kind"] == "pod" and not r["running"]}

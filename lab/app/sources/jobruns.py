@@ -14,11 +14,8 @@ import time
 from . import source
 from ..config import TZ
 from .memory import app_name
-from .prom import query, query_range
+from .prom import oom_kills, query, query_range
 
-OOM7 = ('(max by (namespace, pod, container) (max_over_time(kube_pod_container_status_terminated_reason'
-        '{namespace="apps",reason="OOMKilled"}[7d])) or max by (namespace, pod, container) (max_over_time('
-        'kube_pod_container_status_last_terminated_reason{namespace="apps",reason="OOMKilled"}[7d]))) > 0')
 Q7 = {
     "owner": 'max by (job_name, owner_name) (max_over_time(kube_job_owner{namespace="apps",owner_kind="CronJob"}[7d]))',
     "start": 'max by (job_name) (max_over_time(kube_job_status_start_time{namespace="apps"}[7d]))',
@@ -30,15 +27,12 @@ Q7 = {
     "mem_peak": ('max by (pod) (max_over_time(container_memory_working_set_bytes{job="kubelet-cadvisor",'
                  'namespace="apps",container!="",container!="POD"}[7d]))'),
     "mem_limit": 'max by (pod) (max_over_time(kube_pod_container_resource_limits{namespace="apps",resource="memory"}[7d]))',
-    "oom": OOM7,
+    "oom": oom_kills("7d", "5m"),
 }
 DAYS = 7
 WORST = {"oom": 5, "failed": 4, "some": 3, "ok": 2, "running": 1, None: 0}   # a day's colour: its worst run
 
 
-# When each kill for memory happened: the first sample a container shows OOMKilled as its (last) stop reason.
-OOM_WHEN = ('max by (pod) ((kube_pod_container_status_terminated_reason{namespace="apps",reason="OOMKilled"} or '
-            'kube_pod_container_status_last_terminated_reason{namespace="apps",reason="OOMKilled"}) == 1)')
 # A CronJob run's pod: <cronjob>-<8 digits>-<5>.
 JOB_POD = 'pod=~".+-[0-9]{8}-[a-z0-9]{5}"'
 MEM_RANGES = {"24h": (24, 300, "5m"), "7d": (168, 1800, "30m")}
@@ -47,10 +41,6 @@ MEM_RANGES = {"24h": (24, 300, "5m"), "7d": (168, 1800, "30m")}
 def fetch():
     raw = {key: query(expr) for key, expr in Q7.items()}
     raw["pc"] = query_range("pc_task_ok", DAYS * 24, 1800)
-    try:
-        raw["oom_when"] = query_range(OOM_WHEN, DAYS * 24, 300)
-    except Exception:                      # noqa: BLE001 - the kills are still listed, without their time
-        raw["oom_when"] = []
     raw["at"] = time.time()
     return raw
 
@@ -125,14 +115,17 @@ def build(raw, now=None):
             node_of[job] = m["node"]
     peak = {m.get("pod"): v for m, v in raw.get("mem_peak", [])}
     limit = {m.get("pod"): v for m, v in raw.get("mem_limit", [])}
-    oom_pods = {m.get("pod") for m, _ in raw.get("oom", [])}
+    oom_at = {}                           # pod -> when it was last killed for memory
+    for m, at in raw.get("oom", []):
+        if m.get("namespace") == "apps":
+            oom_at[m.get("pod")] = max(at, oom_at.get(m.get("pod"), 0))
 
     runs = {}
     for job, cj in owner.items():
         if job not in start:
             continue
         pods = pods_of.get(job, set())
-        if pods & oom_pods:
+        if pods & set(oom_at):
             result = "oom"
         elif job in failed:
             result = "failed"
@@ -167,20 +160,17 @@ def build(raw, now=None):
         pc_cells.setdefault(task, days)
 
     job_of_pod = {p: j for j, ps in pods_of.items() for p in ps}
-    first_seen = {}
-    for m, values in raw.get("oom_when", []):
-        if values:
-            first_seen[m.get("pod")] = values[0][0]
     run_of = {r["job"]: r for rs in runs.values() for r in rs}
     ooms = []
-    for p in oom_pods:                    # every kill: when, which job or app, its limit and how high it got
+    for p, at in oom_at.items():          # each pod's last kill: when, which job or app, its limit, how high it got
+        if now - at > DAYS * 86400:
+            continue
         job = job_of_pod.get(p)
         run = run_of.get(job) if job else None
-        at = first_seen.get(p) or ((run["end"] or run["start"]) if run else None)
         ooms.append({"name": owner.get(job) if job else app_name(p), "kind": "job" if job else "app", "pod": p,
                      "at": at, "limit": limit.get(p), "peak": peak.get(p),
-                     "after": (at - run["start"]) if run and at and at >= run["start"] else None})
-    ooms.sort(key=lambda o: -(o["at"] or 0))
+                     "after": (at - run["start"]) if run and at >= run["start"] else None})
+    ooms.sort(key=lambda o: -o["at"])
     return {"runs": runs, "cells": cells, "pc_cells": pc_cells, "ooms": ooms, "starts": starts, "at": now,
             "fails": {cj: failures(rs, now) for cj, rs in runs.items()}}
 

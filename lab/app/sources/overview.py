@@ -25,9 +25,7 @@ from .memory import G, MACHINE_NAMES, app_name, node_of
 
 CATALOG_FILE = env("LAB_CATALOG", "/etc/lab-catalog/catalog.json")
 PC_STALE = int(env("PC_STALE_MINUTES", "20")) * 60
-OOM = ('(max by (namespace, pod, container) (max_over_time(kube_pod_container_status_terminated_reason'
-       '{reason="OOMKilled"}[24h])) or max by (namespace, pod, container) (max_over_time('
-       'kube_pod_container_status_last_terminated_reason{reason="OOMKilled"}[24h]))) > 0')
+OOM = prom.oom_kills("24h", "1m")
 GPU_POD = ('sum by (pod) (gpu_process_sm_percent * on (pod_uid) group_left (pod) '
            'label_replace(kube_pod_info, "pod_uid", "$1", "uid", "(.+)"))')
 FS = 'fstype=~"ext4|xfs|btrfs"'
@@ -372,9 +370,10 @@ def build(raw, catalog=None, now=None):
     job_node = {}
     for m, _ in raw.get("job_node", []):
         job_node[m.get("created_by_name")] = m.get("node") or job_node.get(m.get("created_by_name"), "")
-    ooms = {}
-    for m, _ in raw.get("oom", []):
-        ooms.setdefault(app_name(m.get("pod", "")), []).append(m)
+    ooms, oom_pods = {}, [m.get("pod", "") for m, _ in raw.get("oom", [])]
+    for m, at in raw.get("oom", []):
+        if now - at <= 86400:
+            ooms.setdefault(app_name(m.get("pod", "")), []).append(m)
     runs = {}
     for job, cj in owner.items():
         runs.setdefault(cj, []).append(job)
@@ -393,11 +392,11 @@ def build(raw, catalog=None, now=None):
         since_good = now - success[cj] if success.get(cj) else None
         node = job_node.get(mine[0], "") if mine else ""
         p = P.group("apps", cj)
-        oom = ooms.get(cj)
+        oom = bool(last) and any(pod.startswith(last + "-") for pod in oom_pods)       # the last run, whenever it was
         item = {"name": cj, "m": node, "p": p, "next": nxt.get(cj), "interval": interval,
                 "since_good": since_good, "limit_h": limit_h, "last_start": start.get(last) if last else None,
                 "took": (end[last] - start[last]) if last and last in end and last in start else None,
-                "running_for": now - start[running[0]] if running and running[0] in start else None, "oom": bool(oom)}
+                "running_for": now - start[running[0]] if running and running[0] in start else None, "oom": oom}
         if suspend.get(cj):
             item.update(state="paused", text="paused", why="turned off on purpose")
         elif last_failed:

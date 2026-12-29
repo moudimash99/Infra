@@ -53,7 +53,7 @@ def raw():
         "job_failed": [job("bg-taste-match-fetch-1", 1)],
         "job_active": [job("bg-taste-match-gpu-1", 1)],
         "job_node": [s(1 / G, created_by_name="bg-taste-match-fetch-1", **acer)],
-        "oom": [s(1 / G, namespace="apps", pod="fm-controller-799c6b96bf-dzfd4", container="controller")],
+        "oom": [s((NOW - 7200) / G, namespace="apps", pod="fm-controller-799c6b96bf-dzfd4", container="controller")],
         "pending": [s(600 / G, namespace="apps", pod="fm-webllm-7db466b596-x647r")],
         "pending_req": [s(1.0, namespace="apps", pod="fm-webllm-7db466b596-x647r")],
         "pc_age": [s(120 / G)],
@@ -100,6 +100,19 @@ def test_problems_say_why():
     assert not any("hot" in t for t in texts)                                             # 85 °C is under 90
     late = next(p for p in d["problems"] if p["text"] == "email-remove is late")
     assert late["p"] == "Gmail" and "expected within 2 h" in late["why"]
+
+
+def test_an_old_kill_is_no_problem_today():
+    """Kubernetes says "OOMKilled" for as long as the pod is there, so only the time says whether it is news."""
+    r = raw()
+    r["oom"] = [s((NOW - 13 * 86400) / G, namespace="apps", pod="fm-controller-799c6b96bf-dzfd4", container="controller"),
+                # an older run of the fetch job was killed for memory; the last one failed for another reason
+                s((NOW - 40 * 3600) / G, namespace="apps", pod="bg-taste-match-fetch-0-abcde", container="fetch")]
+    d = overview.build(r, CATALOG, now=NOW)
+    assert not any("too much memory" in p["text"] + p["why"] for p in d["problems"])
+    r["oom"].append(s((NOW - 2 * 3600) / G, namespace="apps", pod="bg-taste-match-fetch-1-abcde", container="fetch"))
+    fetch = next(j for j in overview.build(r, CATALOG, now=NOW)["jobs"] if j["name"] == "bg-taste-match-fetch")
+    assert fetch["why"] == "killed for using too much memory"
 
 
 def test_a_stopped_pc_task_is_paused():

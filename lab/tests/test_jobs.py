@@ -36,7 +36,7 @@ def week_raw():
         run(f"email-remove-{i}", "email-remove", NOW - 1 * H + i * 60, took=50, bad=i in (3, 7))
     return {"owner": owner, "start": start, "end": end, "failed": failed,
             "active": [s(v(1), job_name="gpu-1")], "pod_job": pods, "mem_peak": peak, "mem_limit": limit,
-            "oom": [s(v(1), namespace="apps", pod="cat-flash-3-abcde", container="flash")],
+            "oom": [s(v(NOW - 2 * H + 280), namespace="apps", pod="cat-flash-3-abcde", container="flash")],
             "pc": [({"task": "\\job-scrapers upwork round"}, [(NOW - 30 * H, 1.0), (NOW - 1 * H, 0.0)])],
             "at": NOW}
 
@@ -52,8 +52,22 @@ def test_runs_and_days():
     assert "40 runs (2 failed)" in today["tip"]
     assert d["pc_cells"]["job-scrapers upwork round"][-1]["state"] == "failed"
     assert [o["name"] for o in d["ooms"]] == ["cat-flash"]
-    assert d["ooms"][0]["at"] == NOW - 2 * H + 280 and d["ooms"][0]["limit"] == 1e9     # no exact time: the run's end
+    assert d["ooms"][0]["at"] == NOW - 2 * H + 280 and d["ooms"][0]["limit"] == 1e9
     assert d["pc_cells"]["job-scrapers upwork round"][-1]["state"] == "failed"         # no "stopped" note here
+
+
+def test_an_old_kill_is_not_this_weeks():
+    """Kubernetes says "OOMKilled" for as long as the pod lives: a browser killed 13 days ago and running since."""
+    raw = week_raw()
+    raw["oom"].append(s((NOW - 13 * 24 * H) / G, namespace="apps", pod="fm-browser-acer-0", container="browser"))
+    raw["oom"].append(s((NOW - 1 * H) / G, namespace="monitoring", pod="process-exporter-dmw4m", container="x"))
+    raw["oom_when"] = [({"pod": "fm-browser-acer-0"}, [(NOW - 7 * 24 * H, 1.0)])]       # what the old code asked for
+    d = jobruns.build(raw, now=NOW)
+    assert [o["name"] for o in d["ooms"]] == ["cat-flash"]
+    # killed again three hours ago: that is the time shown
+    raw["oom"][1] = s((NOW - 3 * H) / G, namespace="apps", pod="fm-browser-acer-0", container="browser")
+    kill = jobruns.build(raw, now=NOW)["ooms"][1]
+    assert kill["pod"] == "fm-browser-acer-0" and round(kill["at"]) == NOW - 3 * H
 
 
 def test_failures_say_if_normal():
