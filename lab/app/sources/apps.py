@@ -20,7 +20,7 @@ import time
 from . import prom, source
 from ..config import TZ
 from .memory import G, MACHINE_NAMES, app_name
-from .overview import OOM, Projects, dur
+from .overview import OOM, STARTING, WAIT_WORDS, Projects, dur
 
 RANGES = {"24h": (24, 300, "5m"), "7d": (168, 1800, "30m")}
 USED = 'container_memory_working_set_bytes{job="kubelet-cadvisor",id="/kubepods.slice"}'
@@ -94,11 +94,6 @@ def fetch(range_key):
 
 # ---- words --------------------------------------------------------------------------------------------------------
 
-WAIT_WORDS = {"CrashLoopBackOff": "keeps crashing", "ImagePullBackOff": "can't get its image",
-              "ErrImagePull": "can't get its image", "ErrImageNeverPull": "its image isn't on the machine",
-              "CreateContainerConfigError": "a setting or secret is missing", "CreateContainerError": "can't be created",
-              "InvalidImageName": "its image name is wrong", "RunContainerError": "can't run"}
-STARTING = {"ContainerCreating", "PodInitializing"}
 STOP_WORDS = {"OOMKilled": "ran out of memory", "Error": "crashed", "Completed": "finished",
               "Unknown": "stopped by a machine restart", "ContainerStatusUnknown": "lost when the machine restarted",
               "Evicted": "pushed off its machine", "DeadlineExceeded": "ran past its time limit"}
@@ -156,8 +151,9 @@ def build(raw, mem, catalog=None, now=None, range_key="24h"):
     qos = {(m.get("namespace"), m.get("pod")): m.get("qos_class") for m, _ in raw.get("qos", [])}
     suspended = {(m.get("namespace"), m.get("cronjob")) for m, _ in raw.get("suspended", [])}
     oom = {}
-    for m, _ in raw.get("oom", []):
-        oom[(m.get("namespace"), app_name(m.get("pod", "")))] = True
+    for m, at in raw.get("oom", []):
+        if now - at <= 86400:
+            oom[(m.get("namespace"), app_name(m.get("pod", "")))] = True
     memrows = {r["detail"]: r for r in (mem or {}).get("rows", []) if r["kind"] == "pod" and r["running"]}
     gone_mem = {(r["detail"].split(" ")[0], r["name"], r["machine"]): r for r in (mem or {}).get("rows", [])
                 if r["kind"] == "pod" and not r["running"]}

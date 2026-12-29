@@ -18,7 +18,7 @@
 
 <div class="kpis">
   {{ kpi("Last run", last.start | ago if last else "–", ("took " ~ ((last.end - last.start) | span)) if last and last.end else ("running now" if last and last.state == "running" else ""), "clock") }}
-  {{ kpi("Steps", ((detail.steps | length) - (failed | length)) ~ "/" ~ (detail.steps | length) if detail and detail.steps else "–", "went through" if detail and detail.steps else "no step log saved", "check-circle") }}
+  {{ kpi("Steps", ((detail.steps | length) - (failed | length)) ~ "/" ~ (detail.steps | length) if detail and detail.steps else "–", ("so far" if last and last.state == "running" else "then the run stopped" if last and last.state == "failed" and not failed else "went through") if detail and detail.steps else "no step log saved", "check-circle") }}
   {{ kpi("Last check", m.last_scrape | clock if m and m.last_scrape else "–", (((m.games_read | comma) ~ " of " ~ (m.tracked | comma) ~ " games read · ") if m and m.games_read is not none else "") ~ (((m.live | comma) ~ " listings live") if m else ""), "refresh") }}
   {{ kpi("Schedule", "Paused" if d.cron and d.cron.suspended else "04:30", "every day" if d.cron and not d.cron.suspended else "turned off" if d.cron else "", "calendar") }}
 </div>

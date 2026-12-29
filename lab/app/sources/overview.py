@@ -25,9 +25,7 @@ from .memory import G, MACHINE_NAMES, app_name, node_of
 
 CATALOG_FILE = env("LAB_CATALOG", "/etc/lab-catalog/catalog.json")
 PC_STALE = int(env("PC_STALE_MINUTES", "20")) * 60
-OOM = ('(max by (namespace, pod, container) (max_over_time(kube_pod_container_status_terminated_reason'
-       '{reason="OOMKilled"}[24h])) or max by (namespace, pod, container) (max_over_time('
-       'kube_pod_container_status_last_terminated_reason{reason="OOMKilled"}[24h]))) > 0')
+OOM = prom.oom_kills("24h", "1m")
 GPU_POD = ('sum by (pod) (gpu_process_sm_percent * on (pod_uid) group_left (pod) '
            'label_replace(kube_pod_info, "pod_uid", "$1", "uid", "(.+)"))')
 FS = 'fstype=~"ext4|xfs|btrfs"'
@@ -63,6 +61,8 @@ Q = {
     "pending": ('(time() - kube_pod_created) and on (namespace, pod) (kube_pod_status_phase{phase="Pending"} == 1)'),
     "pending_req": ('sum by (namespace, pod) (kube_pod_container_resource_requests{resource="memory"}) '
                     'and on (namespace, pod) (kube_pod_status_phase{phase="Pending"} == 1)'),
+    "no_room": "kube_pod_status_unschedulable == 1",
+    "pod_why": "kube_pod_container_status_waiting_reason == 1",
     "pod_info": "kube_pod_info",
     "restarts_24h": 'sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total[24h]))',
     # the GPU
@@ -123,6 +123,20 @@ def clock(ts):
 
 def machine_name(node):
     return MACHINE_NAMES.get(node, "PC" if node == "pc" else node or "")
+
+
+WAIT_WORDS = {"CrashLoopBackOff": "keeps crashing", "ImagePullBackOff": "can't get its image",
+              "ErrImagePull": "can't get its image", "ErrImageNeverPull": "its image isn't on the machine",
+              "CreateContainerConfigError": "a setting or secret is missing", "CreateContainerError": "can't be created",
+              "InvalidImageName": "its image name is wrong", "RunContainerError": "can't run"}
+STARTING = {"ContainerCreating", "PodInitializing"}
+
+
+def cant_start(reason):
+    """Why a pod that has its machine still doesn't run after minutes."""
+    if not reason or reason in STARTING:
+        return "a folder it needs is missing, or its image is slow to load"
+    return WAIT_WORDS.get(reason, reason)
 
 
 # ---- projects ----------------------------------------------------------------------------------------------------
@@ -372,9 +386,10 @@ def build(raw, catalog=None, now=None):
     job_node = {}
     for m, _ in raw.get("job_node", []):
         job_node[m.get("created_by_name")] = m.get("node") or job_node.get(m.get("created_by_name"), "")
-    ooms = {}
-    for m, _ in raw.get("oom", []):
-        ooms.setdefault(app_name(m.get("pod", "")), []).append(m)
+    ooms, oom_pods = {}, [m.get("pod", "") for m, _ in raw.get("oom", [])]
+    for m, at in raw.get("oom", []):
+        if now - at <= 86400:
+            ooms.setdefault(app_name(m.get("pod", "")), []).append(m)
     runs = {}
     for job, cj in owner.items():
         runs.setdefault(cj, []).append(job)
@@ -393,11 +408,11 @@ def build(raw, catalog=None, now=None):
         since_good = now - success[cj] if success.get(cj) else None
         node = job_node.get(mine[0], "") if mine else ""
         p = P.group("apps", cj)
-        oom = ooms.get(cj)
+        oom = bool(last) and any(pod.startswith(last + "-") for pod in oom_pods)       # the last run, whenever it was
         item = {"name": cj, "m": node, "p": p, "next": nxt.get(cj), "interval": interval,
                 "since_good": since_good, "limit_h": limit_h, "last_start": start.get(last) if last else None,
                 "took": (end[last] - start[last]) if last and last in end and last in start else None,
-                "running_for": now - start[running[0]] if running and running[0] in start else None, "oom": bool(oom)}
+                "running_for": now - start[running[0]] if running and running[0] in start else None, "oom": oom}
         if suspend.get(cj):
             item.update(state="paused", text="paused", why="turned off on purpose")
         elif last_failed:
@@ -429,13 +444,22 @@ def build(raw, catalog=None, now=None):
 
     # -- who gets in
     req = {(m.get("namespace"), m.get("pod")): v for m, v in raw.get("pending_req", [])}
+    no_room = {(m.get("namespace"), m.get("pod")) for m, _ in raw.get("no_room", [])}
+    pod_why = {(m.get("namespace"), m.get("pod")): m.get("reason") for m, _ in raw.get("pod_why", [])}
     waiting = []
     for m, age in raw.get("pending", []):
         ns, pod = m.get("namespace"), m.get("pod")
         name = app_name(pod)
         need = req.get((ns, pod))
         item = {"name": name, "pod": pod, "age": age, "need": need, "m": pod_node.get((ns, pod), ""),
-                "p": group_of(ns, pod), "rank": prio.get((ns, pod), ""), "state": "warn" if age > 300 else "info"}
+                "p": group_of(ns, pod), "rank": prio.get((ns, pod), ""), "state": "warn" if age > 300 else "info", "stuck": ""}
+        if (ns, pod) not in no_room:              # it has its machine: starting, or something else is missing
+            if age > 300:
+                item["stuck"] = cant_start(pod_why.get((ns, pod)))
+                waiting.append(item)
+                problem("warn", f"{name} can't start", f"{item['stuck']}, for {dur(age)}", m=item["m"], p=item["p"],
+                        href="#gets-in")
+            continue
         waiting.append(item)
         if age > 300:
             problem("warn", f"{name} has been waiting for room for {dur(age)}",

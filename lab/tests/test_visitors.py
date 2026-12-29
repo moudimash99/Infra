@@ -112,6 +112,33 @@ def test_pages(lab, monkeypatch):
     assert "How it works" in t and "38%" in t and "language model" in t
 
 
+def test_a_match_nobody_works_on_can_be_asked_again(lab, monkeypatch):
+    """lab.db can't be written at the moment a match ends (disk full, locked): the row stays "working"."""
+    monkeypatch.setattr(visitors, "fetch_ratings", lambda name: {13: 6.5})
+    monkeypatch.setattr(taste, "run_score", lambda ratings=None, timeout=0, **k: raw_result())
+    visitors.ask("bad luck")
+    key = visitors._q.get()
+    write = visitors._set
+
+    def full(key, **cols):
+        if cols["state"] != "working":
+            raise __import__("sqlite3").OperationalError("database or disk is full")
+        write(key, **cols)
+    monkeypatch.setattr(visitors, "_set", full)
+    with pytest.raises(Exception, match="full"):                    # the worker logs it and goes on
+        visitors.run(key)
+    monkeypatch.setattr(visitors, "_set", write)
+    with visitors._db() as c:
+        c.execute("UPDATE visitors SET asked = asked - 120")
+    assert visitors.status("bad luck")["state"] == "error"          # not "comparing your ratings" for ever
+    assert visitors.ask("bad luck")["state"] == "queued"
+    with visitors._db() as c:
+        c.execute("UPDATE visitors SET asked = asked - 120")
+    assert visitors.status("bad luck")["state"] == "queued"         # a long queue is not a lost match
+    visitors.run(visitors._q.get())
+    assert visitors.status("bad luck")["state"] == "done"
+
+
 def test_visitors_are_forgotten_after_a_day(lab, monkeypatch):
     monkeypatch.setattr(visitors, "fetch_ratings", lambda name: {13: 6.5})
     monkeypatch.setattr(taste, "run_score", lambda ratings=None, timeout=0, **k: raw_result())

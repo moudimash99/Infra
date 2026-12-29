@@ -53,8 +53,9 @@ def raw():
         "job_failed": [job("bg-taste-match-fetch-1", 1)],
         "job_active": [job("bg-taste-match-gpu-1", 1)],
         "job_node": [s(1 / G, created_by_name="bg-taste-match-fetch-1", **acer)],
-        "oom": [s(1 / G, namespace="apps", pod="fm-controller-799c6b96bf-dzfd4", container="controller")],
+        "oom": [s((NOW - 7200) / G, namespace="apps", pod="fm-controller-799c6b96bf-dzfd4", container="controller")],
         "pending": [s(600 / G, namespace="apps", pod="fm-webllm-7db466b596-x647r")],
+        "no_room": [s(1 / G, namespace="apps", pod="fm-webllm-7db466b596-x647r")],
         "pending_req": [s(1.0, namespace="apps", pod="fm-webllm-7db466b596-x647r")],
         "pc_age": [s(120 / G)],
         "pc_task_ok": [s(0, task="\\job-scrapers upwork round", status="failed", note="stopped: Upwork asked for a login"),
@@ -100,6 +101,41 @@ def test_problems_say_why():
     assert not any("hot" in t for t in texts)                                             # 85 °C is under 90
     late = next(p for p in d["problems"] if p["text"] == "email-remove is late")
     assert late["p"] == "Gmail" and "expected within 2 h" in late["why"]
+
+
+def test_an_old_kill_is_no_problem_today():
+    """Kubernetes says "OOMKilled" for as long as the pod is there, so only the time says whether it is news."""
+    r = raw()
+    r["oom"] = [s((NOW - 13 * 86400) / G, namespace="apps", pod="fm-controller-799c6b96bf-dzfd4", container="controller"),
+                # an older run of the fetch job was killed for memory; the last one failed for another reason
+                s((NOW - 40 * 3600) / G, namespace="apps", pod="bg-taste-match-fetch-0-abcde", container="fetch")]
+    d = overview.build(r, CATALOG, now=NOW)
+    assert not any("too much memory" in p["text"] + p["why"] for p in d["problems"])
+    r["oom"].append(s((NOW - 2 * 3600) / G, namespace="apps", pod="bg-taste-match-fetch-1-abcde", container="fetch"))
+    fetch = next(j for j in overview.build(r, CATALOG, now=NOW)["jobs"] if j["name"] == "bg-taste-match-fetch")
+    assert fetch["why"] == "killed for using too much memory"
+
+
+def test_a_missing_image_is_not_missing_room(monkeypatch):
+    """Kubernetes calls a pod Pending also when it has its machine but not its image or its folder."""
+    from starlette.testclient import TestClient
+    from app import site_status
+    from app.sources import prom
+    r = raw()
+    for pod, age in (("game-service-5d9f7c6b8d-aaaaa", 1200), ("cat-weight-5d9f7c6b8d-bbbbb", 1200), ("website-5d9f7c6b8d-ccccc", 40)):
+        r["pending"].append(s(age / G, namespace="apps", pod=pod))
+        r["pending_req"].append(s(0.06, namespace="apps", pod=pod))
+    r["pod_why"] = [s(1 / G, namespace="apps", pod="game-service-5d9f7c6b8d-aaaaa", reason="ErrImageNeverPull"),
+                    s(1 / G, namespace="apps", pod="cat-weight-5d9f7c6b8d-bbbbb", reason="ContainerCreating")]
+    d = overview.build(r, CATALOG, now=NOW)
+    assert [(w["name"], w["stuck"]) for w in d["waiting"]] == [      # the website is only starting
+        ("game-service", "its image isn't on the machine"),
+        ("cat-weight", "a folder it needs is missing, or its image is slow to load"), ("fm-webllm", "")]
+    monkeypatch.setattr(overview, "now", type("F", (), {"get": lambda self: Reading(True, d, "", time.time())})())
+    monkeypatch.setattr(prom, "alerts", type("F", (), {"get": lambda self: Reading(True, [], "", time.time())})())
+    text = TestClient(site_status.app, root_path="/machines").get("/summary").text
+    assert "game-service can&#39;t start" in text or "game-service can't start" in text
+    assert "game-service is waiting for room" not in text and "fm-webllm is waiting for room" in text
 
 
 def test_a_stopped_pc_task_is_paused():

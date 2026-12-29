@@ -142,8 +142,17 @@ def _place(location):
     return (location or "").split("\n")[0].strip()
 
 
-def _since(days):
-    return (dt.datetime.now(TZ) - dt.timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+def _since(days, conn):
+    """`days` before the newest page BoardGameFinder has taken in. It reads pages by day and takes them in at 04:30, so
+    counted from now, "the last 24 hours" would be empty every evening. After a day and a half without one: from now."""
+    now = dt.datetime.now(TZ).replace(tzinfo=None)
+    try:
+        newest = dt.datetime.fromisoformat(str(conn.execute("SELECT MAX(Date) FROM Price_History").fetchone()[0])[:19])
+    except ValueError:
+        newest = now
+    if not dt.timedelta(0) <= now - newest <= dt.timedelta(hours=36):
+        newest = now
+    return (newest - dt.timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
 
 
 # A live listing with its game's name, BGG rank and year; _listing() turns a row into what the pages show.
@@ -244,14 +253,14 @@ def deals():
 
 @source("bgf.new", ttl=300)
 def new_listings(days=1):
-    """Live listings first seen in the last `days`: those under their usual price (scored.csv), biggest saving
+    """Live listings first seen in the `days` before the last check (_since): those under their usual price (scored.csv), biggest saving
     first, and the rest, newest first."""
     valued = scored.get().data or {"available": False, "by_link": {}, "file_time": None}
     conn = db()
     try:
         rows = conn.execute(f"""{POST} WHERE p.Is_Online = 1 AND COALESCE(p.Ignore, 0) = 0
                                 AND p.First_Seen LIKE '20%' AND p.First_Seen >= ? ORDER BY p.First_Seen DESC""",
-                            (_since(days),)).fetchall()
+                            (_since(days, conn),)).fetchall()
     finally:
         conn.close()
     items = [_listing(r, valued["by_link"]) for r in rows]
@@ -263,7 +272,7 @@ def new_listings(days=1):
 
 @source("bgf.new_deals", ttl=300)
 def new_deals():
-    """Listings first seen in the last 24 hours that are under their usual price, biggest saving first."""
+    """Listings first seen in the 24 hours before the last check that are under their usual price, biggest saving first."""
     n = new_listings.get(1).data
     return {"available": n["available"], "deals": n["cheap"], "file_time": n["file_time"]}
 
@@ -285,7 +294,7 @@ def drops(days=3):
             JOIN Post p ON p.Link = a.Link
             LEFT JOIN BGG_Games g ON g.ID = p.BG_ID
             LEFT JOIN (SELECT BG_Id, MIN(Name) AS Name FROM Game_main_page_link GROUP BY BG_Id) l ON l.BG_Id = p.BG_ID
-            WHERE a.price < b.price AND a.day >= ? AND p.Is_Online = 1
+            WHERE a.price < b.price AND a.day >= ? AND p.Is_Online = 1 AND COALESCE(p.Ignore, 0) = 0
             ORDER BY (b.price - a.price) / b.price DESC""",
                             (str(today - dt.timedelta(days=60)), str(today - dt.timedelta(days=days)))).fetchall()
     finally:
@@ -308,13 +317,21 @@ def _day_label(day):
 
 
 def last_cycle():
-    """The newest line of fetch/cycles.jsonl, written when the 04:30 run has read a fetch cycle; {} if none."""
+    """The newest readable line of fetch/cycles.jsonl, written when the 04:30 run has read a fetch cycle; {} if none.
+    A run stopped while writing leaves half a line."""
     try:
-        with open(os.path.join(BGF_DIR, "fetch", "cycles.jsonl"), encoding="utf-8") as f:
-            lines = [l for l in f.read().splitlines() if l.strip()]
-        return json.loads(lines[-1]) if lines else {}
-    except (OSError, ValueError):
+        with open(os.path.join(BGF_DIR, "fetch", "cycles.jsonl"), encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
         return {}
+    for line in reversed(lines):
+        try:
+            cycle = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(cycle, dict):
+            return cycle
+    return {}
 
 
 RUN_STATES = ("full", "half", "none", "failed")    # run_status.json's "state"
@@ -417,7 +434,7 @@ def market():
                                   WHERE Date >= ? GROUP BY day ORDER BY day""", (since30,)).fetchall()
         last_scrape = conn.execute("SELECT MAX(Date) FROM Price_History").fetchone()[0]
         n_new = conn.execute("""SELECT COUNT(*) FROM Post WHERE Is_Online = 1 AND First_Seen LIKE '20%'
-                                AND First_Seen >= ?""", (_since(1),)).fetchone()[0]
+                                AND First_Seen >= ?""", (_since(1, conn),)).fetchone()[0]
     finally:
         conn.close()
     # Every day of the last 30, a day without a scrape as None (a gap, not zero listings).
@@ -446,11 +463,10 @@ def bundles():
     """Bundles, special editions and played legacy copies waiting for the LLM's judgement (review_pending.json),
     with what the listing says."""
     path = os.path.join(BGF_DIR, "Output", "review_pending.json")
-    try:
-        with open(path, encoding="utf-8") as f:
-            pending = json.load(f)
-    except (OSError, ValueError):
+    if not os.path.exists(path):
         return {"items": [], "kinds": {}, "file_time": None, "last_review": None}
+    with open(path, encoding="utf-8") as f:       # half written: an error, so that the page keeps the last good read
+        pending = json.load(f)
     links = [p["link"] for p in pending if p.get("link")]
     conn = db()
     try:
@@ -534,16 +550,19 @@ def game(bg_id):
         if not g and not page:
             return None
         listings = [_listing(r, valued["by_link"]) for r in conn.execute(
-            f"{POST} WHERE p.BG_ID = ? AND p.Is_Online = 1 ORDER BY p.Price", (bg_id,))]
+            f"{POST} WHERE p.BG_ID = ? AND p.Is_Online = 1 AND COALESCE(p.Ignore, 0) = 0 ORDER BY p.Price", (bg_id,))]
         history = conn.execute("""SELECT substr(h.Date, 1, 10) AS day, MIN(h.Price) AS low, AVG(h.Price) AS avg,
                        COUNT(DISTINCT h.Link) AS n FROM Price_History h JOIN Post p ON p.Link = h.Link
                        WHERE p.BG_ID = ? AND COALESCE(p.Is_Bundle, 0) = 0 AND COALESCE(p.Is_Extension, 0) = 0
+                             AND COALESCE(p.Ignore, 0) = 0
                        GROUP BY day ORDER BY day""", (bg_id,)).fetchall()
         since = str((dt.datetime.now(TZ) - dt.timedelta(days=60)).date())
         gone = [{"link": r["Link"], "price": r["Price"], "condition": r["Condition"] or "", "gone": _paris(r["Date_Last_Viewed"]),
                  "first_seen": _paris(r["First_Seen"]), "bundle": bool(r["Is_Bundle"])} for r in conn.execute(
             """SELECT Link, Price, Condition, Date_Last_Viewed, First_Seen, Is_Bundle FROM Post
-               WHERE BG_ID = ? AND Is_Online = 0 AND Date_Last_Viewed >= ? AND COALESCE(Is_Extension, 0) = 0
+               WHERE BG_ID = ? AND Is_Online = 0 AND Date_Last_Viewed LIKE '20%' AND Date_Last_Viewed >= ?
+                     AND COALESCE(Is_Extension, 0) = 0
+                     AND COALESCE(Ignore, 0) = 0
                ORDER BY Date_Last_Viewed DESC LIMIT 12""", (bg_id, since))]
     finally:
         conn.close()
@@ -588,7 +607,7 @@ def run():
         if pods:
             detail = logs.bgf(k8s.log_tail.get("apps", pods[0]["name"], 20000).data or "")
     if not detail or not detail["steps"]:
-        saved = store.job_logs("boardgamefinder", days=30)
-        detail = saved[0]["summary"] if saved else None
+        saved = store.job_logs("boardgamefinder", days=30)          # of the newest run, never an older one's steps
+        detail = next((s["summary"] for s in saved if not runs or s["name"] == runs[0]["name"]), None)
     return {"steps": steps, "detail": detail, "deal_log": last_run, "runs": runs,
             "cron": ((k8s.jobs.get().data or {}).get("cronjobs") or {}).get("boardgamefinder")}

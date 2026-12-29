@@ -111,6 +111,22 @@ def test_new_and_cheap(bgf_dir):
     assert bgf.new_listings.fn(3)["total"] == 5                                        # the 60-hour-old one too
 
 
+def test_new_in_the_evening(bgf_dir):
+    """Pages are read by day and taken in at 04:30: at 21:00 the newest one is over 24 hours old. Yesterday's new ads
+    stay "new" until the next night's, but not for days when nothing is taken in any more."""
+    def shift(hours):       # the newest page read `hours` ago, one new ad seen three hours before it
+        db = sqlite3.connect(bgf_dir / "Games.db")
+        db.execute("DELETE FROM Price_History")
+        db.execute("INSERT INTO Price_History VALUES ('x', 40, ?)", (paris(hours),))
+        db.execute("UPDATE Post SET First_Seen = ?", (paris(1000),))
+        db.execute("UPDATE Post SET First_Seen = ? WHERE Link LIKE '%a-cheap'", (paris(hours + 3),))
+        db.commit()
+        db.close()
+        return bgf.new_listings.fn(1)["total"], bgf.market.fn()["n_new"]
+    assert shift(26) == (1, 1)
+    assert shift(24 * 5) == (0, 0)
+
+
 def test_new_before_scored_exists(bgf_dir):
     """Until BoardGameFinder writes scored.csv, everything new is listed, nothing called cheap."""
     (bgf_dir / "Output" / "scored.csv").unlink()
@@ -128,6 +144,31 @@ def test_games_and_game(bgf_dir):
     assert g["cheapest"] == 20 and g["usual"] == 40 and len(g["listings"]) == 5
     assert [x["price"] for x in g["gone"]] == [26]
     assert bgf.game.fn(999) is None
+
+
+def test_ignored_ads_are_left_out_everywhere(bgf_dir):
+    """Post.Ignore: ads BoardGameFinder is told to leave out. A game's page must agree with the games list."""
+    db = sqlite3.connect(bgf_dir / "Games.db")
+    db.execute("""INSERT INTO Post (BG_ID, Link, Price, Is_Online, Ignore, First_Seen)
+                  VALUES (1, 'another-game', 9, 1, 1, ?)""", (paris(300),))
+    db.execute("INSERT INTO Price_History VALUES ('another-game', 15, ?)", (paris(50),))
+    db.execute("INSERT INTO Price_History VALUES ('another-game', 9, ?)", (paris(1),))
+    db.commit()
+    db.close()
+    ark, g = next(x for x in bgf.games.fn() if x["bg_id"] == 1), bgf.game.fn(1)
+    assert g["cheapest"] == ark["cheapest"] == 20 and len(g["listings"]) == ark["live"] == 5
+    assert min(h["low"] for h in g["history"]) == 40 and g["low30"] == 40
+    assert "another-game" not in [d["link"] for d in bgf.drops.fn(3)]
+
+
+def test_an_unreadable_date_is_not_a_recent_sale(bgf_dir):
+    """66 old ads have a date like '58:55.6' (Games.db, 29 December), which sorts after every real one."""
+    db = sqlite3.connect(bgf_dir / "Games.db")
+    db.execute("""INSERT INTO Post (BG_ID, Link, Price, Is_Online, Ignore, Date_Last_Viewed, First_Seen)
+                  VALUES (1, 'years-ago', 9, 0, 0, '58:55.6', '58:55.6')""")
+    db.commit()
+    db.close()
+    assert [x["price"] for x in bgf.game.fn(1)["gone"]] == [26]
 
 
 def test_bundles_and_drops(bgf_dir):
@@ -162,6 +203,38 @@ def test_checked_is_the_night_run(bgf_dir, monkeypatch):
         assert r.status_code == 200 and "27 of " in r.text and "games read" in r.text, path
 
 
+def test_half_a_cycle_line_is_skipped(bgf_dir):
+    """A run stopped while writing its line: "checked" stays the last night that read pages (it became the newest
+    price row, so 40 hours old looked fresh)."""
+    (bgf_dir / "fetch").mkdir()
+    at = (NOW - dt.timedelta(hours=40)).strftime("%Y-%m-%d %H:%M:%S")
+    (bgf_dir / "fetch" / "cycles.jsonl").write_text(
+        json.dumps({"cycle": "a", "parsed_at": at, "games_complete": 27}) + '\n{"cycle": "b", "parsed_', encoding="utf-8")
+    m = bgf.market.fn()
+    assert m["games_read"] == 27 and abs(m["last_scrape"] - (time.time() - 40 * 3600)) < 5
+
+
+def test_half_written_bundles_are_not_none(bgf_dir, monkeypatch):
+    """review_pending.json is written in place: caught half-way, the page keeps the bundles it had and says so."""
+    from starlette.testclient import TestClient
+    from app import site_deals, store
+    monkeypatch.setattr(store, "LAB_DB", str(bgf_dir / "lab.db"))
+    store.init()
+    monkeypatch.setattr(bgf, "run", Fixed({"steps": [], "detail": None, "deal_log": [], "runs": [], "cron": None}))
+    monkeypatch.setattr(bgf.bundles, "ttl", 0)
+    pending = bgf_dir / "Output" / "review_pending.json"
+    client, whole = TestClient(site_deals.app), pending.read_text(encoding="utf-8")
+    pending.write_text(whole[:30], encoding="utf-8")
+    first = client.get("/").text                                         # nothing read yet
+    assert "Couldn&#39;t read the bundles" in first and "Nothing to judge" not in first
+    pending.write_text(whole, encoding="utf-8")
+    assert "annonces/b-lot" in client.get("/bundles").text
+    pending.write_text(whole[:30], encoding="utf-8")
+    for path in ("/", "/bundles"):
+        text = client.get(path).text
+        assert "annonces/b-lot" in text and "Showing the last good read" in text, path
+
+
 def test_pages_render(bgf_dir, tmp_path, monkeypatch):
     from starlette.testclient import TestClient
     from app import site_deals, store, summary
@@ -190,6 +263,40 @@ def test_pages_render(bgf_dir, tmp_path, monkeypatch):
     assert client.get("/file/nope").status_code == 404
     tiles = summary.deals()
     assert tiles["deals"] == "1" and tiles["new"] == "1" and tiles["bundles"] == "1"
+
+
+def test_only_a_finished_run_went_through(bgf_dir, monkeypatch):
+    """A run that is still going, was stopped, or left no log has not put "every step" through, and another run's
+    steps are not its own."""
+    from starlette.testclient import TestClient
+    from app import site_deals, store
+    from app.sources import k8s
+    monkeypatch.setattr(store, "LAB_DB", str(bgf_dir / "lab.db"))
+    store.init()
+    step = {"at": "2026-11-10 07:00:01", "label": "Scraping prices", "key": "price_finder", "failed": False,
+            "code": None, "errors": []}
+    client = TestClient(site_deals.app)
+
+    def home(state, detail):
+        monkeypatch.setattr(bgf, "run", Fixed({"steps": [], "deal_log": [], "cron": None, "detail": detail,
+                                               "runs": [{"name": "b-2", "start": time.time() - 600, "end": None, "state": state}]}))
+        return client.get("/").text
+    every = "Every step went through"
+    assert every in home("ok", {"steps": [step]})
+    assert "Running now" in home("running", {"steps": [step]}) and every not in home("running", {"steps": [step]})
+    assert "It stopped before its end" in home("failed", {"steps": [step]}) and every not in home("failed", None)
+    assert "No step log saved" in home("ok", None) and every not in home("ok", None)
+    monkeypatch.undo()
+
+    monkeypatch.setattr(store, "LAB_DB", str(bgf_dir / "lab.db"))
+    monkeypatch.setattr(bgf, "BGF_DIR", str(bgf_dir))
+    store.save_log({"uid": "u1", "name": "boardgamefinder-1", "cronjob": "boardgamefinder"}, {"steps": [step]}, "")
+    monkeypatch.setattr(k8s, "runs_of", lambda cj: [{"name": "boardgamefinder-2", "state": "failed"}])
+    monkeypatch.setattr(k8s, "pods_of_job", lambda job: [])
+    monkeypatch.setattr(k8s, "jobs", Fixed({}))
+    assert bgf.run.fn()["detail"] is None
+    monkeypatch.setattr(k8s, "runs_of", lambda cj: [{"name": "boardgamefinder-1", "state": "ok"}])
+    assert bgf.run.fn()["detail"]["steps"] == [step]
 
 
 def test_open_name_shows_deals_only(bgf_dir, tmp_path, monkeypatch):

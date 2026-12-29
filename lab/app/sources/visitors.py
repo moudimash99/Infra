@@ -44,6 +44,7 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS visitors (key TEXT PRIMARY KEY, name TEXT
             asked REAL, done REAL, rated INTEGER, ratings TEXT, result TEXT)"""
 
 
+OUR_FAULT = "Something went wrong on our side. Try again in a while."
 BUSY = ("waiting", "queued", "working")    # waiting: for BGG; queued: for the matching; working: being matched
 
 
@@ -180,6 +181,12 @@ def _set(key, **cols):
         c.execute(f"UPDATE visitors SET {sets} WHERE key = ?", (*cols.values(), key))
 
 
+def _held(key):
+    """Is anyone still working on this name? Not when its last step could not be written to lab.db."""
+    with _q.mutex:
+        return key in _q.queue or key in _waiting or key == _current
+
+
 def status(name):
     """The visitor's row as a dict (without the big columns), or None."""
     with _db() as c:
@@ -188,6 +195,9 @@ def status(name):
     if not r:
         return None
     out = dict(r)
+    if out["state"] in BUSY and time.time() - (out["asked"] or 0) > 60 and not (
+            _held(out["key"]) or time.sleep(.05) or _held(out["key"])):     # twice: it may be changing hands
+        out.update(state="error", step="", error=OUR_FAULT)
     if out["state"] == "queued":
         with _q.mutex:
             waiting = list(_q.queue)
@@ -318,7 +328,7 @@ def _telling(key, name):
         _set(key, state="error", step="", error=str(e))
     except Exception as e:     # noqa: BLE001
         log.warning("visitor %s: %s", name, e)
-        _set(key, state="error", step="", error="Something went wrong on our side. Try again in a while.")
+        _set(key, state="error", step="", error=OUR_FAULT)
 
 
 def run(key):

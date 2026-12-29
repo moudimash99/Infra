@@ -18,7 +18,7 @@
   <div class="downline">
     {% if d %}{% set down = d.machines | selectattr("state", "equalto", "bad") | list %}
     {% set sites_down = d.sites | rejectattr("state", "in", ["ok", "unknown"]) | list %}
-    <span class="pill {{ 'bad' if alarms.list else 'ok' }}">{{ dot("bad" if alarms.list else "ok") }}<a href="{{ R }}/alarms">{{ alarms.list | length }} alarm{{ "s" if alarms.list | length != 1 }} firing</a></span>
+    <span class="pill {{ 'bad' if alarms.list else 'ok' if alarms.ok else 'warn' }}">{{ dot("bad" if alarms.list else "ok" if alarms.ok else "warn") }}<a href="{{ R }}/alarms">{% if alarms.list or alarms.ok %}{{ alarms.list | length }} alarm{{ "s" if alarms.list | length != 1 }} firing{% else %}couldn't read the alarms{% endif %}</a></span>
     {% for m in d.machines %}<span class="pill {{ m.state }}">{{ dot(m.state) }}<a href="{{ R }}/{{ SLUG[m.node] }}">{{ m.name }} {{ "up" if m.state != "bad" else "needs a look" }}</a></span>{% endfor %}
     <span class="pill {{ 'bad' if sites_down else 'ok' }}">{{ dot("bad" if sites_down else "ok") }}<a href="{{ R }}/network">{% if sites_down %}{{ sites_down | map(attribute="name") | join(", ") }} down{% else %}all {{ d.sites | selectattr("state", "equalto", "ok") | list | length }} sites up{% endif %}</a></span>
     <span class="pill {{ 'paused' if d.pc.stale else 'ok' }}">{{ dot("paused" if d.pc.stale else "ok") }}<a href="{{ R }}/pc">PC {{ "off or asleep" if d.pc.stale else "on" }}</a></span>
