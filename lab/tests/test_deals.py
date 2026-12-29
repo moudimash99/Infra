@@ -214,6 +214,27 @@ def test_half_a_cycle_line_is_skipped(bgf_dir):
     assert m["games_read"] == 27 and abs(m["last_scrape"] - (time.time() - 40 * 3600)) < 5
 
 
+def test_half_written_bundles_are_not_none(bgf_dir, monkeypatch):
+    """review_pending.json is written in place: caught half-way, the page keeps the bundles it had and says so."""
+    from starlette.testclient import TestClient
+    from app import site_deals, store
+    monkeypatch.setattr(store, "LAB_DB", str(bgf_dir / "lab.db"))
+    store.init()
+    monkeypatch.setattr(bgf, "run", Fixed({"steps": [], "detail": None, "deal_log": [], "runs": [], "cron": None}))
+    monkeypatch.setattr(bgf.bundles, "ttl", 0)
+    pending = bgf_dir / "Output" / "review_pending.json"
+    client, whole = TestClient(site_deals.app), pending.read_text(encoding="utf-8")
+    pending.write_text(whole[:30], encoding="utf-8")
+    first = client.get("/").text                                         # nothing read yet
+    assert "Couldn&#39;t read the bundles" in first and "Nothing to judge" not in first
+    pending.write_text(whole, encoding="utf-8")
+    assert "annonces/b-lot" in client.get("/bundles").text
+    pending.write_text(whole[:30], encoding="utf-8")
+    for path in ("/", "/bundles"):
+        text = client.get(path).text
+        assert "annonces/b-lot" in text and "Showing the last good read" in text, path
+
+
 def test_pages_render(bgf_dir, tmp_path, monkeypatch):
     from starlette.testclient import TestClient
     from app import site_deals, store, summary

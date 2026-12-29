@@ -453,11 +453,10 @@ def bundles():
     """Bundles, special editions and played legacy copies waiting for the LLM's judgement (review_pending.json),
     with what the listing says."""
     path = os.path.join(BGF_DIR, "Output", "review_pending.json")
-    try:
-        with open(path, encoding="utf-8") as f:
-            pending = json.load(f)
-    except (OSError, ValueError):
+    if not os.path.exists(path):
         return {"items": [], "kinds": {}, "file_time": None, "last_review": None}
+    with open(path, encoding="utf-8") as f:       # half written: an error, so that the page keeps the last good read
+        pending = json.load(f)
     links = [p["link"] for p in pending if p.get("link")]
     conn = db()
     try:

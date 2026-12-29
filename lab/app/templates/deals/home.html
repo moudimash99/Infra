@@ -80,6 +80,7 @@
 <section class="section">
   {{ section_head("Bundles to judge", R ~ "/bundles", "See all " ~ (bl | length) if bl else "See all", count=bl | length if bl else none,
                   sub="Lots, special editions and played legacy games have no usual price, so no rule can say if they're a good deal.") }}
+  {{ unreadable(bundles, "the bundles") }}
   {% if bl %}
   <div class="tiles">
     {% for x in bl[:4] %}
@@ -90,7 +91,7 @@
     </a>
     {% endfor %}
   </div>
-  {% else %}<div class="card">{{ empty("Nothing to judge", "Bundles and special editions show up here when a new one is listed.", "package") }}</div>{% endif %}
+  {% elif bundles.data %}<div class="card">{{ empty("Nothing to judge", "Bundles and special editions show up here when a new one is listed.", "package") }}</div>{% endif %}
 </section>
 
 {% if run.data %}
