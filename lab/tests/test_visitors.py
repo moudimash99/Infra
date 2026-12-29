@@ -479,3 +479,149 @@ def test_page_names_no_match_without_support(lab, monkeypatch):
     monkeypatch.setattr(visitors, "result", lambda name: taste.build({**raw_result(), **raw}, name))
     t = c.get("/u/Some Body").text
     assert "Nobody yet" in t and "No host shares 30 or more of your games yet" in t
+
+
+# ---- through our own game service (BGG_API) -------------------------------------------------------------------------
+
+START = visitors._start                 # the real one; the lab fixture swaps it out
+
+
+class Service:
+    """Our game service as the lab sees it: 202 while a name is in `slow`, 503 when `down`, otherwise `body`."""
+
+    def __init__(self):
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from urllib.parse import parse_qs, urlsplit
+        me = self
+        self.slow, self.down, self.body, self.asked = set(), False, XML, []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                name = parse_qs(urlsplit(self.path).query)["username"][0]
+                me.asked.append((name, self.path, dict(self.headers)))
+                code = 503 if me.down else 202 if name in me.slow else 200
+                body = (me.body if code == 200 else "<message>not now</message>").encode()
+                self.send_response(code)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}/xmlapi2/"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+@pytest.fixture
+def service(lab, monkeypatch):
+    s = Service()
+    monkeypatch.setenv("BGG_API", s.url)
+    monkeypatch.delenv("BGG_TOKEN", raising=False)
+    monkeypatch.setattr(visitors, "PAUSE", 0.05, raising=False)
+    monkeypatch.setattr(visitors, "_waiting", set(), raising=False)
+    monkeypatch.setattr(visitors, "_worker", None)
+    monkeypatch.setattr(visitors, "_start", START)                  # the real worker
+    monkeypatch.setattr(taste, "run_score", lambda ratings=None, timeout=0, **k: raw_result())
+    yield s
+    s.slow, s.down = set(), True                                    # lets go of who still waits
+    s.server.shutdown()
+    s.server.server_close()
+
+
+def until(name, *states, seconds=5):
+    end = time.time() + seconds
+    while time.time() < end:
+        st = visitors.status(name)
+        if st["state"] in states:
+            return st
+        time.sleep(0.02)
+    raise AssertionError(f"{name} is still {st}")
+
+
+def test_our_service_needs_no_token(service):
+    visitors.ask("Some Body")
+    assert until("some body", "done", "error")["state"] == "done"
+    assert visitors.status("some body")["rated"] == 2
+    name, path, headers = service.asked[0]
+    assert path.startswith("/xmlapi2/collection?") and "Authorization" not in headers and "wait=" in headers["Prefer"]
+
+
+def test_who_waits_for_bgg_holds_up_nobody(service):
+    service.slow.add("slow one")
+    visitors.ask("slow one")
+    visitors.ask("fast one")
+    assert until("fast one", "done", "error")["state"] == "done"    # while the first is still being prepared
+    st = visitors.status("slow one")
+    assert st["state"] == "waiting" and "still preparing" in st["step"]
+    assert {("subtype=boardgameexpansion" in p.split("excludesubtype")[0]) or "excludesubtype" not in p
+            for n, p, _ in service.asked if n == "slow one"} == {True, False}     # both lists are being prepared
+    service.slow.clear()
+    assert until("slow one", "done", "error")["state"] == "done"
+
+
+def test_the_page_says_what_it_waits_for(service):
+    from starlette.testclient import TestClient
+    from app import site_bgt
+    service.slow.add("slow one")
+    c = TestClient(site_bgt.app)
+    c.get("/find?name=slow+one", follow_redirects=False)
+    until("slow one", "waiting")
+    t = c.get("/u/slow one").text
+    assert 'id="tm-usual" hidden' in t and 'id="tm-bgg">' in t and "starts by itself" in t
+    assert c.get("/u/slow one/status").json()["state"] == "waiting"
+
+
+def test_bgg_down_is_said_at_once(service):
+    service.down = True
+    visitors.ask("some body")
+    st = until("some body", "done", "error")
+    assert st["state"] == "error" and "isn't answering right now" in st["error"]
+    assert len(service.asked) == 1                                  # the service does the asking again, not the lab
+    service.down = False
+    visitors.ask("some body")                                       # and trying again works
+    assert until("some body", "done", "error")["state"] == "done"
+
+
+def test_an_unreadable_answer_is_not_no_ratings(service):
+    service.body = "<message>please wait</message>"
+    visitors.ask("some body")
+    assert "can't read" in until("some body", "done", "error")["error"]
+    service.body = '<items totalitems="0"/>'
+    visitors.ask("some body")
+    assert "hasn't rated" in until("some body", "done", "error", seconds=5)["error"]
+
+
+def test_who_waits_counts_for_the_limit_and_survives_a_restart(service, monkeypatch):
+    service.slow.add("slow one")
+    monkeypatch.setattr(visitors, "QUEUE_MAX", 1)
+    visitors.ask("slow one")
+    until("slow one", "waiting")
+    with pytest.raises(visitors.VisitorError, match="Lots of people"):
+        visitors.ask("next one")
+    with visitors._db() as c:                                       # as a stopped lab leaves it
+        c.execute("INSERT INTO visitors (key, name, state, asked) VALUES ('left over', 'Left Over', 'waiting', ?)", (time.time(),))
+    visitors.resume()
+    assert until("left over", "done", "error")["state"] == "done"
+
+
+def test_without_the_setting_bgg_itself_is_asked_as_before(lab, monkeypatch):
+    import io
+    asked = []
+
+    class Answer(io.BytesIO):
+        status = 200
+
+    monkeypatch.delenv("BGG_API", raising=False)
+    monkeypatch.setenv("BGG_TOKEN", "test-token")
+    monkeypatch.setattr(visitors.urllib.request, "urlopen",
+                        lambda req, timeout: asked.append((req, timeout)) or Answer(XML.encode()))
+    monkeypatch.setattr(taste, "run_score", lambda ratings=None, timeout=0, **k: raw_result())
+    assert visitors.ask("some body")["state"] == "queued" and not asked        # nothing is asked outside the worker
+    visitors.run(visitors._q.get())
+    assert visitors.status("some body")["state"] == "done" and len(asked) == 2
+    for req, timeout in asked:
+        assert req.full_url.startswith("https://boardgamegeek.com/xmlapi2/collection?") and timeout == 60
+        assert req.get_header("Authorization") == "Bearer test-token" and not req.get_header("Prefer")

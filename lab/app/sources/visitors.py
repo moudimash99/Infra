@@ -5,6 +5,10 @@ process on the read-only database, taste.run_score) and keeps the result in lab.
 One job at a time (each runs score.py's bootstraps for every host, on a machine whose memory is booked), at most
 QUEUE_MAX waiting, and at most PER_HOUR new names an hour from the whole site. bgtaste.db is never written: the
 visitor's ratings live only in lab.db, next to their result.
+
+With BGG_API set, BGG is asked through our own game service (repo bgg-core, docs/game-service-design.md): it has the
+token, the pace and the asking again. Then every visitor's ratings are waited for on their own (state "waiting"), and only
+who has them queues for the matching, so one slow answer holds up nobody else. Without BGG_API one worker does both.
 """
 import json
 import logging
@@ -17,6 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from contextlib import contextmanager
 
 from .. import store
 from . import taste
@@ -29,8 +34,17 @@ KEEP_S = 86400              # a result is reused for a day
 QUEUE_MAX = 20
 PER_HOUR = 60
 PER_CLIENT_HOUR = 8         # new names one client (IP) may ask for in an hour
+# With our game service (BGG_API), in seconds:
+FIRST_WAIT = 2              # per question at first: both are then being prepared, and the page can say so
+LONG_WAIT = 60              # per question after that; the service answers as soon as BGG does
+PAUSE = 1                   # between two rounds
+GIVE_UP = 16 * 60           # the service itself gives up after 15 minutes
+MAX_AGE = 3600              # a copy older than this is asked for again: somebody may have just rated their first games
 SCHEMA = """CREATE TABLE IF NOT EXISTS visitors (key TEXT PRIMARY KEY, name TEXT, state TEXT, step TEXT, error TEXT,
             asked REAL, done REAL, rated INTEGER, ratings TEXT, result TEXT)"""
+
+
+BUSY = ("waiting", "queued", "working")    # waiting: for BGG; queued: for the matching; working: being matched
 
 
 class VisitorError(Exception):
@@ -46,6 +60,49 @@ def valid(name):
 
 
 # ---- BGG ------------------------------------------------------------------------------------------------------------
+
+def _service():
+    """The address of our game service, e.g. http://bgg:8790/xmlapi2, or "" to ask BGG itself."""
+    return os.environ.get("BGG_API", "").strip().rstrip("/")
+
+
+def _ask_service(params, wait):
+    """One question to the game service. The XML, or None while BGG is still preparing it. No asking again here: the
+    service does that, and says 503 when BGG is down or refuses."""
+    req = urllib.request.Request(f"{_service()}/collection?" + urllib.parse.urlencode(params), headers={
+        "User-Agent": USER_AGENT, "Prefer": f"wait={wait}", "Cache-Control": f"max-age={MAX_AGE}"})
+    try:
+        with urllib.request.urlopen(req, timeout=wait + 15) as r:
+            if r.status == 202:
+                return None
+            root = ET.fromstring(r.read())
+    except urllib.error.HTTPError as e:
+        raise VisitorError("BoardGameGeek isn't answering right now. Try again in a few minutes.") from e
+    except (OSError, ET.ParseError) as e:
+        log.warning("game service: %s", e)
+        raise VisitorError("Our connection to BoardGameGeek isn't working right now. Try again later.") from e
+    if root.tag not in ("items", "errors"):      # anything else must not read as "rated nothing"
+        raise VisitorError("BoardGameGeek gave an answer we can't read. Try again in a few minutes.")
+    return root
+
+
+def _from_service(questions, still_waiting):
+    """The ratings of each question, all being prepared at the same time. Calls still_waiting() when BGG needs longer."""
+    answers, end, wait = {}, time.monotonic() + GIVE_UP, FIRST_WAIT
+    while True:
+        for i, params in enumerate(questions):
+            if i not in answers:
+                root = _ask_service(params, wait)
+                if root is not None:
+                    answers[i] = parse_ratings(root)
+        if len(answers) == len(questions):
+            return [answers[i] for i in range(len(questions))]
+        if time.monotonic() > end:
+            raise VisitorError("BoardGameGeek still hasn't prepared your ratings. Try again in an hour.")
+        still_waiting()
+        wait = LONG_WAIT
+        time.sleep(PAUSE)
+
 
 def _get(params, tries=8):
     token = os.environ.get("BGG_TOKEN", "")
@@ -89,11 +146,13 @@ def parse_ratings(root):
     return out
 
 
-def fetch_ratings(name):
+def fetch_ratings(name, still_waiting=lambda: None):
     """Games and expansions the user rated (BGG wants them asked for separately)."""
+    questions = [{"username": name, "rated": 1, "stats": 1, **params} for params in (
+        {"subtype": "boardgame", "excludesubtype": "boardgameexpansion"}, {"subtype": "boardgameexpansion"})]
     ratings = {}
-    for params in ({"subtype": "boardgame", "excludesubtype": "boardgameexpansion"}, {"subtype": "boardgameexpansion"}):
-        ratings.update(parse_ratings(_get({"username": name, "rated": 1, "stats": 1, **params})))
+    for part in _from_service(questions, still_waiting) if _service() else (parse_ratings(_get(q)) for q in questions):
+        ratings.update(part)
     return ratings
 
 
@@ -102,6 +161,7 @@ def fetch_ratings(name):
 _q = queue.Queue()
 _lock = threading.Lock()
 _worker = None
+_waiting = set()        # keys whose ratings are being waited for, each in its own thread (only with BGG_API)
 _recent = []            # times of new requests, for PER_HOUR
 _by_client = {}         # client -> times of their new requests, for PER_CLIENT_HOUR
 _current = None         # the name being worked on now
@@ -157,7 +217,7 @@ def result(name):
 def purge():
     """Forget visitors after KEEP_S: their BGG ratings and result go, as the pages say."""
     with _db() as c:
-        c.execute("""DELETE FROM visitors WHERE state NOT IN ('queued', 'working')
+        c.execute("""DELETE FROM visitors WHERE state NOT IN ('waiting', 'queued', 'working')
                      AND COALESCE(done, asked, 0) < ?""", (time.time() - KEEP_S,))
 
 
@@ -171,10 +231,10 @@ def ask(name, client=None):
     with _lock:
         purge()
         st = status(name)
-        if st and (st["state"] in ("queued", "working") or (st["state"] == "done" and now - (st["done"] or 0) < KEEP_S)):
+        if st and (st["state"] in BUSY or (st["state"] == "done" and now - (st["done"] or 0) < KEEP_S)):
             return st
         _recent[:] = [t for t in _recent if now - t < 3600]
-        if len(_recent) >= PER_HOUR or _q.qsize() >= QUEUE_MAX:
+        if len(_recent) >= PER_HOUR or _q.qsize() + len(_waiting) >= QUEUE_MAX:
             raise VisitorError("Lots of people are matching right now. Try again in a few minutes.")
         if client:
             mine = _by_client[client] = [t for t in _by_client.get(client, []) if now - t < 3600]
@@ -187,10 +247,34 @@ def ask(name, client=None):
         with _db() as c:
             c.execute("""INSERT INTO visitors (key, name, state, step, error, asked) VALUES (?, ?, 'queued', '', '', ?)
                          ON CONFLICT(key) DO UPDATE SET name = excluded.name, state = 'queued', step = '', error = '',
-                         asked = excluded.asked""", (key, name, now))
-        _q.put(key)
-        _start()
+                         asked = excluded.asked, ratings = NULL""", (key, name, now))
+        _enter(key)
     return status(name)
+
+
+def _enter(key):
+    """Into the queue for the matching; with the game service, by way of waiting for the ratings first."""
+    if _service():
+        _set(key, state="waiting", step="Asking BoardGameGeek for your ratings")
+        _waiting.add(key)
+        threading.Thread(target=_wait_for_ratings, args=(key,), name=f"ratings {key}", daemon=True).start()
+    else:
+        _q.put(key)
+    _start()
+
+
+def _wait_for_ratings(key):
+    try:
+        name = _row(key)["name"]
+        with _telling(key, name):
+            ratings = _rated(fetch_ratings(name, lambda: _set(key, step="BoardGameGeek is still preparing your ratings")))
+            _set(key, state="queued", step="Your ratings are here. Waiting for a free slot", rated=len(ratings),
+                 ratings=json.dumps(ratings))
+            _q.put(key)
+    except Exception:          # noqa: BLE001 - e.g. lab.db can't be written
+        log.exception("visitor %s failed", key)
+    finally:
+        _waiting.discard(key)
 
 
 def _start():
@@ -214,23 +298,22 @@ def _work():
             _q.task_done()
 
 
-def run(key):
+def _row(key):
     with _db() as c:
-        row = c.execute("SELECT name FROM visitors WHERE key = ?", (key,)).fetchone()
-    if not row:
-        return
-    name = row["name"]
+        return c.execute("SELECT name, ratings FROM visitors WHERE key = ?", (key,)).fetchone()
+
+
+def _rated(ratings):
+    if not ratings:
+        raise VisitorError("This BoardGameGeek user hasn't rated any games yet (or the collection is private).")
+    return ratings
+
+
+@contextmanager
+def _telling(key, name):
+    """What goes wrong inside ends in the visitor's row, in plain words."""
     try:
-        _set(key, state="working", step="Asking BoardGameGeek for your ratings")
-        ratings = fetch_ratings(name)
-        if not ratings:
-            raise VisitorError("This BoardGameGeek user hasn't rated any games yet (or the collection is private).")
-        _set(key, step=f"Comparing your {len(ratings):,} ratings with every reviewer", rated=len(ratings),
-             ratings=json.dumps(ratings))
-        raw = taste.run_score(ratings=ratings, timeout=300)
-        if not raw.get("user"):
-            raise VisitorError("None of the games you rated are in Taste Match's data yet.")
-        _set(key, state="done", step="", done=time.time(), result=json.dumps(raw))
+        yield
     except VisitorError as e:
         _set(key, state="error", step="", error=str(e))
     except Exception as e:     # noqa: BLE001
@@ -238,13 +321,31 @@ def run(key):
         _set(key, state="error", step="", error="Something went wrong on our side. Try again in a while.")
 
 
+def run(key):
+    """One match. The ratings are already in the row when they were waited for (_wait_for_ratings)."""
+    row = _row(key)
+    if not row:
+        return
+    name = row["name"]
+    with _telling(key, name):
+        if row["ratings"]:
+            ratings = {int(g): v for g, v in json.loads(row["ratings"]).items()}
+        else:
+            _set(key, state="working", step="Asking BoardGameGeek for your ratings")
+            ratings = _rated(fetch_ratings(name))
+        _set(key, state="working", step=f"Comparing your {len(ratings):,} ratings with every reviewer", rated=len(ratings),
+             ratings=json.dumps(ratings))
+        raw = taste.run_score(ratings=ratings, timeout=300)
+        if not raw.get("user"):
+            raise VisitorError("None of the games you rated are in Taste Match's data yet.")
+        _set(key, state="done", step="", done=time.time(), result=json.dumps(raw))
+
+
 def resume():
     """After a restart: forget what is over a day old, put back what was waiting or half done."""
     purge()
     with _db() as c:
-        keys = [r[0] for r in c.execute("SELECT key FROM visitors WHERE state IN ('queued', 'working') ORDER BY asked")]
+        keys = [r[0] for r in c.execute("SELECT key FROM visitors WHERE state IN ('waiting', 'queued', 'working') ORDER BY asked")]
     for k in keys:
-        _set(k, state="queued", step="")
-        _q.put(k)
-    if keys:
-        _start()
+        _set(k, state="queued", step="", ratings=None)
+        _enter(k)

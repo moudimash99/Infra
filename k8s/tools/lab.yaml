@@ -113,6 +113,8 @@ spec:
             - name: BGG_TOKEN
               # Taste Match's "Find yours": visitors' BGG ratings (sources/visitors.py). Without it, that page says so.
               valueFrom: { secretKeyRef: { name: lab-bgg, key: BGG_TOKEN, optional: true } }
+            # Once our game service runs (repo bgg-core), its address; the token above is then not used:
+            # - { name: BGG_API, value: "http://<service>:8790/xmlapi2/" }
           securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
           readinessProbe:
             httpGet: { path: /healthz, port: http }

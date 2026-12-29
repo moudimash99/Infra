@@ -2,7 +2,7 @@
 {% from "_m.html" import alert, empty %}
 {% block title %}{{ uname }} · Taste Match{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/tastematch.css?v={{ STATIC_V }}">
-{% if st and st.state in ("queued", "working") %}<noscript><meta http-equiv="refresh" content="6"></noscript>{% endif %}{% endblock %}
+{% if st and st.state in ("waiting", "queued", "working") %}<noscript><meta http-equiv="refresh" content="6"></noscript>{% endif %}{% endblock %}
 {% block main %}
 <section class="tm-find">
   <span class="eyebrow">Taste Match for {{ uname }}</span>
@@ -20,12 +20,13 @@
     <div class="row" style="gap:12px"><span class="tm-spin" aria-hidden="true"></span>
       <div><b id="tm-step" role="status" aria-live="polite">{{ st.step or "Waiting for a free slot" }}</b>
         <div class="xs muted" id="tm-ahead">{% if st.state == "queued" and st.ahead %}{{ st.ahead }} ahead of you{% endif %}</div>
-        <div class="xs muted">This page updates itself. It usually takes under a minute.</div></div></div>
+        <div class="xs muted" id="tm-usual"{% if st.state == "waiting" %} hidden{% endif %}>This page updates itself. It usually takes under a minute.</div>
+        <div class="xs muted" id="tm-bgg"{% if st.state != "waiting" %} hidden{% endif %}>BoardGameGeek puts this list together when somebody asks for it, which can take a few seconds or several minutes. The comparison starts by itself once the list is here. You can leave: your reviewers will be at this address for a day.</div></div></div>
   </div>
   {% endif %}
 </section>
 {% endblock %}
-{% block scripts %}{% if st and st.state in ("queued", "working") %}
+{% block scripts %}{% if st and st.state in ("waiting", "queued", "working") %}
 <script>
 (function () {
   var url = "{{ R }}/u/{{ uname | urlencode }}/status", step = document.getElementById("tm-step"), ahead = document.getElementById("tm-ahead");
@@ -33,6 +34,8 @@
     fetch(url, {headers: {"Accept": "application/json"}}).then(function (r) { return r.json(); }).then(function (st) {
       if (st.state === "done" || st.state === "error" || !st.state) { location.reload(); return; }
       if (st.step && step.textContent !== st.step) step.textContent = st.step;
+      document.getElementById("tm-usual").hidden = st.state === "waiting";
+      document.getElementById("tm-bgg").hidden = st.state !== "waiting";
       ahead.textContent = st.state === "queued" && st.ahead ? st.ahead + " ahead of you" : "";
       setTimeout(tick, 3000);
     }).catch(function () { setTimeout(tick, 6000); });
