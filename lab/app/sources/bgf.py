@@ -543,7 +543,8 @@ def game(bg_id):
         gone = [{"link": r["Link"], "price": r["Price"], "condition": r["Condition"] or "", "gone": _paris(r["Date_Last_Viewed"]),
                  "first_seen": _paris(r["First_Seen"]), "bundle": bool(r["Is_Bundle"])} for r in conn.execute(
             """SELECT Link, Price, Condition, Date_Last_Viewed, First_Seen, Is_Bundle FROM Post
-               WHERE BG_ID = ? AND Is_Online = 0 AND Date_Last_Viewed >= ? AND COALESCE(Is_Extension, 0) = 0
+               WHERE BG_ID = ? AND Is_Online = 0 AND Date_Last_Viewed LIKE '20%' AND Date_Last_Viewed >= ?
+                     AND COALESCE(Is_Extension, 0) = 0
                      AND COALESCE(Ignore, 0) = 0
                ORDER BY Date_Last_Viewed DESC LIMIT 12""", (bg_id, since))]
     finally:

@@ -161,6 +161,16 @@ def test_ignored_ads_are_left_out_everywhere(bgf_dir):
     assert "another-game" not in [d["link"] for d in bgf.drops.fn(3)]
 
 
+def test_an_unreadable_date_is_not_a_recent_sale(bgf_dir):
+    """66 old ads have a date like '58:55.6' (Games.db, 29 December), which sorts after every real one."""
+    db = sqlite3.connect(bgf_dir / "Games.db")
+    db.execute("""INSERT INTO Post (BG_ID, Link, Price, Is_Online, Ignore, Date_Last_Viewed, First_Seen)
+                  VALUES (1, 'years-ago', 9, 0, 0, '58:55.6', '58:55.6')""")
+    db.commit()
+    db.close()
+    assert [x["price"] for x in bgf.game.fn(1)["gone"]] == [26]
+
+
 def test_bundles_and_drops(bgf_dir):
     b = bgf.bundles.fn()
     assert b["items"][0]["kind"] == "Bundle" and b["kinds"] == {"Bundle": 1}
