@@ -89,6 +89,15 @@ groups:
         annotations:
           summary: "{{ $labels.instance }}: disk {{ $labels.mountpoint }} went read-only"
           description: "Usually a disk error. Nothing can write there."
+      # ext4's own count of the damage it met (k8s/monitoring/node-exporter.yaml, container ext4-errors). One email
+      # (kind: event), then it stays listed as firing until fsck has repaired the disk, which sets the count to 0.
+      - alert: NodeFilesystemDamaged
+        expr: homelab_ext4_errors > 0
+        for: 5m
+        labels: { severity: warning, kind: event }
+        annotations:
+          summary: "{{ $labels.instance }}: damaged files on disk {{ $labels.device }}"
+          description: "ext4 met damage {{ $value }} times since the last repair. Some files or folders can't be read. The repair needs the machine stopped and fsck run on the disk, with a screen and keyboard at hand; check last night's backups first."
       - alert: NodeHot
         expr: max by (instance) (node_hwmon_temp_celsius) > 90
         for: 5m
