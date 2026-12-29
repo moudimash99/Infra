@@ -1,7 +1,7 @@
 # The lab: honest matches, visitors through our game service, and how fresh the deals are
 
 `claude/ready-to-merge` = `claude/taste-page-honest` + `claude/lab-use-game-service` + `claude/deals-page-fresh` + `claude/hunt-lab`. Not
-merged, nothing applied. It replaces them; their longer notes and measurements are in the history (fca4a26, 4146eb4).
+merged, nothing applied. It replaces them; their longer notes and measurements are in the history (fca4a26, cc7396b).
 `claude/game-service-on-cluster` is NOT in it: Flux would start a pod whose image does not exist. It merges on top without conflicts; every `BGG_API`
 line there is commented out.
 
@@ -18,7 +18,7 @@ line there is commented out.
   until the next night, ads marked to be ignored left out of a game's page, unread alarms no longer "0 alarms", a silent Prometheus no longer holds a
   page for minutes. No new setting. The homelab pages ask Prometheus three new questions.
 
-**Check.** From `lab/`: `PYTHONPATH=. python -m pytest -q` (118 tests).
+**Check.** From `lab/`: `PYTHONPATH=. python -m pytest -q` (135 tests).
 **Unproven.** The real BoardGameGeek, the real matching on the Acer, the page in a real browser.
 **Next.** One list per visitor instead of two would halve the wait when many come at once; needs one real call to check.
 **Open.** Box art (`sources/bgf.py`) comes from api.geekdo.com, which the service does not cover.
