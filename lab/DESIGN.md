@@ -43,7 +43,8 @@ Rules the pages keep:
   counts the same as a fair one on 40").
 
 Visitors (sources/visitors.py): only /find starts a match (8 new names per client an hour, 60 in all, 20
-waiting); a match is kept a day, then deleted (purged every poll). TM_OPEN_HOSTS (empty) would serve only the
+waiting); a match is kept a day, then deleted (purged every poll). With BGG_API (our game service) each visitor waits for
+BoardGameGeek on their own and queues only for the matching. TM_OPEN_HOSTS (empty) would serve only the
 visitor pages, Discover and How it works on a name without a login (access.open_path, the app's _for_whom and the
 open-name test check that no page there can show the owner's data). Going public is the owner's decision.
 
