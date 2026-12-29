@@ -1,9 +1,11 @@
 {% extends "base.html" %}
-{% from "_m.html" import page_head, empty, alert %}
-{% from "tastematch/_tm.html" import signed, meter, scale, host_row with context %}
+{% from "_m.html" import page_head, section_head, empty, alert %}
+{% from "tastematch/_tm.html" import signed, meter, scale, host_row, channel_rows, next_rows with context %}
 {% block title %}Reviewers · Taste Match{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/tastematch.css?v={{ STATIC_V }}">{% endblock %}
 {% block main %}
+{% set rules = tm_rules(s) %}
+{% set k = rules.shrink %}
 {{ page_head("Reviewers", "How closely each host's scores follow yours on the games you both rated, beyond what BGG's average already says.") }}
 {% if not sc.ok %}{{ alert("The last matching run failed (" ~ sc.error ~ ")." ~ ((" Showing the result from " ~ (s.at | ago) ~ ".") if s else ""), "warn") }}{% endif %}
 
@@ -27,8 +29,25 @@
 </div>
 {% if show != "thin" %}<div class="card-foot"><span class="muted">Bar: the likely range; dot: the match</span><span class="muted xs">−0.5 … +0.75</span></div>{% endif %}
 </div>
+{% elif s and show == "ranked" and rules.honest and not channel %}
+<div class="card">{{ empty("Nobody to rank yet", "No host shares " ~ rules.enough ~ " or more of your games, and on fewer the number is mostly chance. They are under “Too few games”, the closest first.", "users") }}</div>
 {% elif s %}
 <div class="card">{{ empty("Nobody here", "No reviewer fits this filter yet.", "users") }}</div>
+{% endif %}
+
+{% set pooled = ((s.channels or []) | selectattr("id", "equalto", channel) | list) if channel else (s.channels or []) if s else [] %}
+{% if pooled %}
+<section class="section" id="channels">
+  {{ section_head("By channel", count=pooled | length, sub="All of a channel's hosts as one reviewer: more shared games, so a surer answer, but not which host.") }}
+  {{ channel_rows(pooled) }}
+</section>
+{% endif %}
+
+{% if s and s.rate_next and not channel %}
+<section class="section" id="rate-next">
+  {{ section_head("Rate these next", count=s.rate_next | length, sub="Games you haven't rated that would firm up your matches the most. Skip any you don't know. Tap one to rate it on BoardGameGeek.") }}
+  {{ next_rows(s.rate_next) }}
+</section>
 {% endif %}
 
 <section class="section" id="how">
@@ -36,10 +55,11 @@
     <h3 class="mb-3">How the match works</h3>
     <ul class="tm-note">
       <li>For each game, the taste signal is how far a score sits from what BGG's average predicts for that person: everyone loving Brass says little, loving a game BGG shrugs at says a lot.</li>
-      <li>The match is how well your signals and a host's line up on the games you both rated, from −1 (opposite) to +1 (the same), times how much that evidence counts: a perfect agreement on 5 games counts the same as a fair one (+0.4) on 40.</li>
-      <li>The bar shows the likely range: where 8 in 10 reshuffles of your shared games put the match.</li>
+      <li>The match is how well your signals and a host's line up on the games you both rated, from −1 (opposite) to +1 (the same), times how much that evidence counts: a perfect agreement on 5 games counts the same as a fair one (+{{ "%.1f" | format((5 / (5 + k)) / (40 / (40 + k))) }}) on 40.</li>
+      {% if rules.honest %}<li>The bar shows the likely range: the true match lies in it 95 times in 100. A host is called a match only when the whole range is above 0.</li>
+      {% else %}<li>The bar shows the likely range: where 8 in 10 reshuffles of your shared games put the match.</li>{% endif %}
       <li>A channel's team verdict ("we love it") stands in for each host who gave none of their own in that video, at half weight times how much they were on the team then: a regular host nearly fully, a one-video guest barely.</li>
-      <li>To be ranked a host needs 5 of your games: each one they rated themselves counts 1, each one only the team's verdict covers counts its weight. The others are under “Too few games”.</li>
+      <li>To be ranked a host needs {{ rules.enough }} of your games{{ ", since on fewer chance moves the number as much as taste does" if rules.honest }}: each one they rated themselves counts 1, each one only the team's verdict covers counts its weight. The others are under “Too few games”.</li>
     </ul>
     {% if s %}<p class="xs muted mt-3">{{ s.reviewers | length }} hosts from {{ s.reviewers | map(attribute="channel") | unique | list | length }} channels, against your {{ s.user | length }} rated games. Computed {{ s.at | ago }}.</p>{% endif %}
   </div>

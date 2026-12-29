@@ -40,7 +40,7 @@
       <div class="body">
         <div class="row wrap" style="gap:6px">
           {% if h.m %}<a class="strong" href="{{ R }}/reviewers/{{ h.rid }}{{ UQ or '' }}">{{ h.host }}</a>{% else %}<span class="strong">{{ h.host }}</span>{% endif %}
-          {% if h.m and h.m.ranked %}<span class="badge {{ 'accent' if h.m.match >= 0.05 else '' }}">match {{ signed(h.m.match) }}</span>{% endif %}
+          {% if h.m and h.m.ranked %}<span class="badge {{ 'accent' if (h.m | tm_way) == 1 else '' }}">match {{ signed(h.m.match) }}</span>{% endif %}
           {% if h.changed %}<span class="badge outline">changed their score</span>{% endif %}
         </div>
         <span class="meta">{{ (chans.get(h.channel) or {}).get("name", h.channel) }}{% if h.unnamed %} · the transcript didn't say who{% endif %}</span>

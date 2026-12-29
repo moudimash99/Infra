@@ -49,7 +49,7 @@
         {% if gid %}<a class="strong" href="{{ R }}/games/{{ gid }}">{{ x.game }}</a>{% else %}<span class="strong">{{ x.game }}</span>{% endif %}
         <div class="row wrap mt-1" style="gap:6px">
           {% if x.m %}<a class="small" href="{{ R }}/reviewers/{{ x.reviewer_id }}">{{ x.m.name }}</a>{% else %}<span class="small soft">{{ x.reviewer | capitalize if x.reviewer and x.reviewer.islower() else x.reviewer }}</span>{% endif %}
-          {% if x.m and x.m.ranked %}<span class="badge {{ 'accent' if x.m.match >= 0.05 }}">match {{ signed(x.m.match) }}</span>{% endif %}
+          {% if x.m and x.m.ranked %}<span class="badge {{ 'accent' if (x.m | tm_way) == 1 }}">match {{ signed(x.m.match) }}</span>{% endif %}
           {% if x.confidence and x.confidence != "high" %}<span class="badge outline">{{ x.confidence }} confidence</span>{% endif %}
         </div>
         {% if x.quote %}<p class="quote mt-2">{{ x.quote }}</p>{% endif %}

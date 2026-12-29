@@ -32,9 +32,11 @@ Rules the pages keep:
   best, up to 0.72. So "likely for you" uses BGG and the profile only; reviewers are shown as reasons and evidence.
   BGG averages from few ratings count less (as if 100 more people had rated the game typically). Re-measure as
   more reviews are rated, with the method above.
-- A host is ranked from 5 of your games, their own verdicts counting 1 and team-only games their weight (rank_n);
-  the match is the agreement times e / (e + 10), e the shared games counted by verdict weight (bg-taste-match
-  README, "How a match is scored").
+- A host is ranked from score.py's ENOUGH shared games (30), their own verdicts counting 1 and team-only games their
+  weight (rank_n), and called a match only where score.py says so (its "says": the whole likely range above 0).
+  Channels are ranked the same way. The match is the agreement times e / (e + SHRINK), e the shared games counted by
+  verdict weight (bg-taste-match README, "How a match is scored"). An older score.py has neither ENOUGH nor "says":
+  then 5 games rank a host and the number picks the words (taste.rules).
 - For you is marked "In development" (2026-11-24): its ranking leans on BGG's average; no teaser on Home.
   Discover leaves out the games the person rated unless asked.
 - Wording says only what the code does; no claim without a number behind it ("a perfect agreement on 5 games

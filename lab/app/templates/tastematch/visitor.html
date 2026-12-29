@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_m.html" import section_head, empty, kpi %}
-{% from "tastematch/_tm.html" import who, signed, meter, scale, host_row, game_tile with context %}
+{% from "tastematch/_tm.html" import who, signed, meter, scale, host_row, channel_rows, game_tile with context %}
 {% from "tastematch/_insights.html" import taste_card, pick_card with context %}
 {% block title %}{{ uname }}'s reviewers · Taste Match{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/tastematch.css?v={{ STATIC_V }}">{% endblock %}
@@ -11,17 +11,26 @@
   <p class="page-sub">{{ st.rated | comma }} games rated on BoardGameGeek; {{ with_reviews | comma }} of them reviewed here. Compared with {{ s.reviewers | length }} hosts {{ s.at | ago }}.</p>
 </header>
 
-{% set top = s.ranked[0] if s.ranked else None %}
-{% if top and top.match > 0 %}
+{% set rules = tm_rules(s) %}
+{% set top = tm_lead(s) %}
+{% if top %}
 <section class="section">
-  <a class="hero" href="{{ R }}/reviewers/{{ top.id }}{{ UQ }}">
+  <{{ 'a' if top.channel else 'div' }} class="hero"{% if top.channel %} href="{{ R }}/reviewers/{{ top.id }}{{ UQ }}"{% endif %}>
     <span class="eyebrow">Your closest match</span>
     <div class="tm-hero-row">{{ who(top.name, top.id, "xl") }}
-      <div class="grow"><h2 class="tm-hero-name">{{ top.name }}</h2><span class="soft small">{{ top.channel_name }}</span></div>
+      <div class="grow"><h2 class="tm-hero-name">{{ top.name }}</h2><span class="soft small">{{ top.channel_name if top.channel else "The whole channel" }}</span></div>
       <div class="big accent">{{ signed(top.match) }}</div></div>
     {{ meter(top.match, top.low, top.high, True) }}{{ scale() }}
     <p class="small soft mt-3">On the {{ top.n }} games you both rated, {{ top.name }} tends to go above or below BGG's average where you do.</p>
-  </a>
+  </{{ 'a' if top.channel else 'div' }}>
+</section>
+{% elif rules.honest %}
+<section class="section">
+  <div class="hero">
+    <span class="eyebrow">Your closest match</span>
+    <h2 class="tm-hero-name mt-3">Nobody yet</h2>
+    <p class="small soft mt-3">{% if s.ranked %}{{ s.ranked | length }} of {{ s.reviewers | length }} hosts {{ "share" if s.ranked | length != 1 else "shares" }} {{ rules.enough }} or more of your games, and none of their likely ranges stays above 0{% else %}No host shares {{ rules.enough }} or more of your games yet, and on fewer the number is mostly chance{% endif %}. Rating more games on BGG makes the answer surer.</p>
+  </div>
 </section>
 {% endif %}
 
@@ -30,15 +39,22 @@
   {% if s.ranked %}
   <div class="card flush"><div class="list">{% for r in s.ranked %}{{ host_row(r, True, True) }}{% endfor %}</div></div>
   {% else %}
-  <div class="card">{{ empty("No reviewer to rank yet", "You share fewer than 5 rated games with every host so far. Rate more games on BGG, or come back as more reviews are added.", "users") }}</div>
+  <div class="card">{{ empty("No reviewer to rank yet", "You share fewer than " ~ rules.enough ~ " rated games with every host so far. Rate more games on BGG, or come back as more reviews are added.", "users") }}</div>
   {% endif %}
   {% if thin %}
-  <details class="more mt-2"><summary>{{ thin | length }} hosts have fewer than 5 of your games (their own verdicts count 1, the team's by weight)</summary>
+  <details class="more mt-2"><summary>{{ thin | length }} hosts have fewer than {{ rules.enough }} of your games (their own verdicts count 1, the team's by weight)</summary>
     <div class="card flush"><div class="list">{% for r in thin %}{{ host_row(r, False) }}{% endfor %}</div></div>
   </details>
   {% endif %}
 </section>
 
+
+{% if s.channels %}
+<section class="section">
+  {{ section_head("By channel", count=s.channels | length, sub="All of a channel's hosts as one reviewer: more shared games, so a surer answer, but not which host.") }}
+  {{ channel_rows(s.channels, False) }}
+</section>
+{% endif %}
 
 {% if taste_prof %}
 <section class="section">
