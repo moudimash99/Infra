@@ -65,7 +65,7 @@
     <ul class="items">
       {% for w in (d.waiting if d else []) %}
       <li class="it" data-m="{{ w.m or '*' }}" data-p="{{ w.p or '' }}" data-bad="{{ bad(w.state) }}">{{ dot(w.state) }}
-        <div class="txt"><b>{{ w.name }}</b><small>waiting {{ dur(w.age) }} for room{% if w.need %}: it books {{ size(w.need) }}{% endif %}{% if w.rank %} · rank {{ w.rank }}{% endif %}</small></div></li>
+        <div class="txt"><b>{{ w.name }}</b><small>{% if w.stuck %}can't start for {{ dur(w.age) }}: {{ w.stuck }}{% else %}waiting {{ dur(w.age) }} for room{% endif %}{% if w.need and not w.stuck %}: it books {{ size(w.need) }}{% endif %}{% if w.rank %} · rank {{ w.rank }}{% endif %}</small></div></li>
       {% endfor %}
       {% for e in (d.pushed if d else []) %}
       <li class="it" data-m="{{ e.m or '*' }}" data-p="{{ e.p or '' }}" data-bad="0">{{ dot("info") }}

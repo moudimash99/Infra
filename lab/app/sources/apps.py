@@ -20,7 +20,7 @@ import time
 from . import prom, source
 from ..config import TZ
 from .memory import G, MACHINE_NAMES, app_name
-from .overview import OOM, Projects, dur
+from .overview import OOM, STARTING, WAIT_WORDS, Projects, dur
 
 RANGES = {"24h": (24, 300, "5m"), "7d": (168, 1800, "30m")}
 USED = 'container_memory_working_set_bytes{job="kubelet-cadvisor",id="/kubepods.slice"}'
@@ -94,11 +94,6 @@ def fetch(range_key):
 
 # ---- words --------------------------------------------------------------------------------------------------------
 
-WAIT_WORDS = {"CrashLoopBackOff": "keeps crashing", "ImagePullBackOff": "can't get its image",
-              "ErrImagePull": "can't get its image", "ErrImageNeverPull": "its image isn't on the machine",
-              "CreateContainerConfigError": "a setting or secret is missing", "CreateContainerError": "can't be created",
-              "InvalidImageName": "its image name is wrong", "RunContainerError": "can't run"}
-STARTING = {"ContainerCreating", "PodInitializing"}
 STOP_WORDS = {"OOMKilled": "ran out of memory", "Error": "crashed", "Completed": "finished",
               "Unknown": "stopped by a machine restart", "ContainerStatusUnknown": "lost when the machine restarted",
               "Evicted": "pushed off its machine", "DeadlineExceeded": "ran past its time limit"}

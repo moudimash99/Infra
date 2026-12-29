@@ -89,7 +89,7 @@
     <ul class="items">
       {% for w in d.waiting %}
       <li class="it" data-m="{{ w.m or '*' }}" data-p="{{ w.p or '' }}" data-bad="{{ bad(w.state) }}">{{ dot(w.state) }}
-        <div class="txt"><b><a href="{{ R }}/apps#gets-in">{{ w.name }} is waiting for room</a></b><small>for {{ dur(w.age) }}{% if w.need %}; it books {{ size(w.need) }}{% endif %}</small></div></li>
+        <div class="txt"><b><a href="{{ R }}/apps#gets-in">{{ w.name }} {{ "can't start" if w.stuck else "is waiting for room" }}</a></b><small>{{ w.stuck ~ ", " if w.stuck }}for {{ dur(w.age) }}{% if w.need and not w.stuck %}; it books {{ size(w.need) }}{% endif %}</small></div></li>
       {% endfor %}
       {% for e in d.pushed %}
       <li class="it" data-m="{{ e.m or '*' }}" data-p="{{ e.p or '' }}" data-bad="0">{{ dot("info") }}
