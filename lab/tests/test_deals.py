@@ -233,6 +233,40 @@ def test_pages_render(bgf_dir, tmp_path, monkeypatch):
     assert tiles["deals"] == "1" and tiles["new"] == "1" and tiles["bundles"] == "1"
 
 
+def test_only_a_finished_run_went_through(bgf_dir, monkeypatch):
+    """A run that is still going, was stopped, or left no log has not put "every step" through, and another run's
+    steps are not its own."""
+    from starlette.testclient import TestClient
+    from app import site_deals, store
+    from app.sources import k8s
+    monkeypatch.setattr(store, "LAB_DB", str(bgf_dir / "lab.db"))
+    store.init()
+    step = {"at": "2026-11-10 07:00:01", "label": "Scraping prices", "key": "price_finder", "failed": False,
+            "code": None, "errors": []}
+    client = TestClient(site_deals.app)
+
+    def home(state, detail):
+        monkeypatch.setattr(bgf, "run", Fixed({"steps": [], "deal_log": [], "cron": None, "detail": detail,
+                                               "runs": [{"name": "b-2", "start": time.time() - 600, "end": None, "state": state}]}))
+        return client.get("/").text
+    every = "Every step went through"
+    assert every in home("ok", {"steps": [step]})
+    assert "Running now" in home("running", {"steps": [step]}) and every not in home("running", {"steps": [step]})
+    assert "It stopped before its end" in home("failed", {"steps": [step]}) and every not in home("failed", None)
+    assert "No step log saved" in home("ok", None) and every not in home("ok", None)
+    monkeypatch.undo()
+
+    monkeypatch.setattr(store, "LAB_DB", str(bgf_dir / "lab.db"))
+    monkeypatch.setattr(bgf, "BGF_DIR", str(bgf_dir))
+    store.save_log({"uid": "u1", "name": "boardgamefinder-1", "cronjob": "boardgamefinder"}, {"steps": [step]}, "")
+    monkeypatch.setattr(k8s, "runs_of", lambda cj: [{"name": "boardgamefinder-2", "state": "failed"}])
+    monkeypatch.setattr(k8s, "pods_of_job", lambda job: [])
+    monkeypatch.setattr(k8s, "jobs", Fixed({}))
+    assert bgf.run.fn()["detail"] is None
+    monkeypatch.setattr(k8s, "runs_of", lambda cj: [{"name": "boardgamefinder-1", "state": "ok"}])
+    assert bgf.run.fn()["detail"]["steps"] == [step]
+
+
 def test_open_name_shows_deals_only(bgf_dir, tmp_path, monkeypatch):
     """Deals without a login (access.DEALS_OPEN_HOSTS): the deal pages, never Status, the run's files or other sites."""
     from starlette.applications import Starlette

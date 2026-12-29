@@ -590,7 +590,7 @@ def run():
         if pods:
             detail = logs.bgf(k8s.log_tail.get("apps", pods[0]["name"], 20000).data or "")
     if not detail or not detail["steps"]:
-        saved = store.job_logs("boardgamefinder", days=30)
-        detail = saved[0]["summary"] if saved else None
+        saved = store.job_logs("boardgamefinder", days=30)          # of the newest run, never an older one's steps
+        detail = next((s["summary"] for s in saved if not runs or s["name"] == runs[0]["name"]), None)
     return {"steps": steps, "detail": detail, "deal_log": last_run, "runs": runs,
             "cron": ((k8s.jobs.get().data or {}).get("cronjobs") or {}).get("boardgamefinder")}
