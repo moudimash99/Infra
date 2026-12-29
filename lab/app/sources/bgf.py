@@ -2,7 +2,8 @@
 
 Reads /srv/apps/boardgamefinder/data read-only: Games.db (opened mode=ro), Output/deals.csv (the morning's best
 deals), Output/scored.csv (every live listing under its usual price; deal_finder writes it since 2026-11-10),
-Output/review_pending.json (bundles to judge), Output/log.txt and pipeline_state.json. Never the repo itself (it
+Output/review_pending.json (bundles to judge), Output/log.txt, pipeline_state.json and fetch/cycles.jsonl (the
+night run's last read: the "checked" time and games read). Never the repo itself (it
 holds credentials).
 
 The words on the pages are BoardGameFinder's (valuation.py):
@@ -304,6 +305,16 @@ def _day_label(day):
     return f"{d.day} {d:%b}"
 
 
+def last_cycle():
+    """The newest line of fetch/cycles.jsonl, written when the 04:30 run has read a fetch cycle; {} if none."""
+    try:
+        with open(os.path.join(BGF_DIR, "fetch", "cycles.jsonl"), encoding="utf-8") as f:
+            lines = [l for l in f.read().splitlines() if l.strip()]
+        return json.loads(lines[-1]) if lines else {}
+    except (OSError, ValueError):
+        return {}
+
+
 @source("bgf.market", ttl=600)
 def market():
     # Cut-offs in Paris time, as BoardGameFinder writes its times (SQLite's 'localtime' would be the pod's UTC).
@@ -331,8 +342,13 @@ def market():
             review = len(json.load(f))
     except (OSError, ValueError):
         review = None
+    # "Checked" is the 04:30 run's last good read (games-web, 2026-12-29), not the newest price row: the all-day
+    # fetcher keeps Price_History fresh even when the night run read almost nothing (28 Dec: 27 of 1,149 games).
+    cycle = last_cycle()
+    checked = _paris(cycle.get("parsed_at")) if cycle else None
     return {"live": live, "live_games": live_games, "tracked": tracked, "per_day": [(d, seen.get(d)) for d in days],
-            "last_scrape": _paris(last_scrape), "n_new": n_new, "drops": dr[:30], "n_drops": len(dr),
+            "last_scrape": checked or _paris(last_scrape), "games_read": cycle.get("games_complete") if checked else None,
+            "n_new": n_new, "drops": dr[:30], "n_drops": len(dr),
             "review_pending": review, "missed_days": sum(1 for d in days[:-1] if d not in seen)}
 
 

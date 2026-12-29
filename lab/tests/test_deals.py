@@ -137,6 +137,31 @@ def test_bundles_and_drops(bgf_dir):
     assert len(drops) == 1 and drops[0]["before"] == 48 and drops[0]["off_pct"] == 17
 
 
+def test_checked_is_the_night_run(bgf_dir, monkeypatch):
+    """'Checked' comes from the 04:30 run's last cycle line, with how many games it read; without the file it falls
+    back to the newest price row."""
+    m = bgf.market.fn()
+    assert m["last_scrape"] and m["games_read"] is None
+    (bgf_dir / "fetch").mkdir()
+    at = (NOW - dt.timedelta(hours=40)).strftime("%Y-%m-%d %H:%M:%S")
+    (bgf_dir / "fetch" / "cycles.jsonl").write_text(
+        json.dumps({"cycle": "old", "parsed_at": "2026-01-01 04:32:00", "games_complete": 9}) + "\n"
+        + json.dumps({"cycle": "new", "parsed_at": at, "games_complete": 27}) + "\n", encoding="utf-8")
+    m = bgf.market.fn()
+    assert m["games_read"] == 27 and abs(m["last_scrape"] - (time.time() - 40 * 3600)) < 5
+    from app import site_deals
+    assert site_deals._health(Fixed(m).get()) == "stale"
+    from starlette.testclient import TestClient
+    from app import store
+    monkeypatch.setattr(store, "LAB_DB", str(bgf_dir / "lab.db"))
+    store.init()
+    monkeypatch.setattr(bgf, "run", Fixed({"steps": [], "detail": None, "deal_log": [], "runs": [], "cron": None}))
+    client = TestClient(site_deals.app)
+    for path in ["/", "/status"]:
+        r = client.get(path)
+        assert r.status_code == 200 and "27 of " in r.text and "games read" in r.text, path
+
+
 def test_pages_render(bgf_dir, tmp_path, monkeypatch):
     from starlette.testclient import TestClient
     from app import site_deals, store, summary
