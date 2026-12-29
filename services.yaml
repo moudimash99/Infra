@@ -1338,7 +1338,7 @@
   drift: []
   notes:
     - "prune: false everywhere: Flux never deletes; objects made outside the repo (the Secrets, spirit-island-site, the mail classifier from Email-remove) stay."
-    - "Left alone (kustomize.toolkit.fluxcd.io/reconcile: disabled): fm-controller, fm-browser-acer, freemotion-hub; applied by hand between rounds."
+    - "Left alone (kustomize.toolkit.fluxcd.io/reconcile: disabled): fm-controller, fm-browser-acer, fm-browser-server, freemotion-hub; applied by hand between rounds."
     - "Resumed one folder at a time on 2026-11-23 after each diffed clean. The first apply restarted homepage, lab, uptime-kuma, beszel-agent, grafana and spirit-island once (Flux took over old rollout-restart timestamps); lab waited ~20 s for room and pushed out a bg-taste-match fetch pass."
     - "Memory: about 75 MiB for both controllers (2026-11-23)."
   menu: {hide: true}
