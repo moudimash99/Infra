@@ -317,13 +317,21 @@ def _day_label(day):
 
 
 def last_cycle():
-    """The newest line of fetch/cycles.jsonl, written when the 04:30 run has read a fetch cycle; {} if none."""
+    """The newest readable line of fetch/cycles.jsonl, written when the 04:30 run has read a fetch cycle; {} if none.
+    A run stopped while writing leaves half a line."""
     try:
-        with open(os.path.join(BGF_DIR, "fetch", "cycles.jsonl"), encoding="utf-8") as f:
-            lines = [l for l in f.read().splitlines() if l.strip()]
-        return json.loads(lines[-1]) if lines else {}
-    except (OSError, ValueError):
+        with open(os.path.join(BGF_DIR, "fetch", "cycles.jsonl"), encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
         return {}
+    for line in reversed(lines):
+        try:
+            cycle = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(cycle, dict):
+            return cycle
+    return {}
 
 
 RUN_STATES = ("full", "half", "none", "failed")    # run_status.json's "state"

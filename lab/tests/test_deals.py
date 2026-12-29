@@ -203,6 +203,17 @@ def test_checked_is_the_night_run(bgf_dir, monkeypatch):
         assert r.status_code == 200 and "27 of " in r.text and "games read" in r.text, path
 
 
+def test_half_a_cycle_line_is_skipped(bgf_dir):
+    """A run stopped while writing its line: "checked" stays the last night that read pages (it became the newest
+    price row, so 40 hours old looked fresh)."""
+    (bgf_dir / "fetch").mkdir()
+    at = (NOW - dt.timedelta(hours=40)).strftime("%Y-%m-%d %H:%M:%S")
+    (bgf_dir / "fetch" / "cycles.jsonl").write_text(
+        json.dumps({"cycle": "a", "parsed_at": at, "games_complete": 27}) + '\n{"cycle": "b", "parsed_', encoding="utf-8")
+    m = bgf.market.fn()
+    assert m["games_read"] == 27 and abs(m["last_scrape"] - (time.time() - 40 * 3600)) < 5
+
+
 def test_pages_render(bgf_dir, tmp_path, monkeypatch):
     from starlette.testclient import TestClient
     from app import site_deals, store, summary
