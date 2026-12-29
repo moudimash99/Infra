@@ -5,7 +5,7 @@
 {% block head %}<link rel="stylesheet" href="/static/deals.css?v={{ STATIC_V }}">{% endblock %}
 {% block main %}
 {% set n = r.data %}
-{% call page_head("New listings", "Copies that appeared on Okkazeo in the last " ~ periods[days] ~ ". The ones under the game's usual price come first.") %}
+{% call page_head("New listings", "Copies that appeared on Okkazeo in the " ~ periods[days] ~ " before the last check. The ones under the game's usual price come first.") %}
   <nav class="seg" aria-label="Period">{% for d, label in periods.items() %}<a href="{{ R }}/new?days={{ d }}"{% if d == days %} class="on" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
 {% endcall %}
 {{ unreadable(r, "the new listings") }}

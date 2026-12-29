@@ -142,8 +142,17 @@ def _place(location):
     return (location or "").split("\n")[0].strip()
 
 
-def _since(days):
-    return (dt.datetime.now(TZ) - dt.timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+def _since(days, conn):
+    """`days` before the newest page BoardGameFinder has taken in. It reads pages by day and takes them in at 04:30, so
+    counted from now, "the last 24 hours" would be empty every evening. After a day and a half without one: from now."""
+    now = dt.datetime.now(TZ).replace(tzinfo=None)
+    try:
+        newest = dt.datetime.fromisoformat(str(conn.execute("SELECT MAX(Date) FROM Price_History").fetchone()[0])[:19])
+    except ValueError:
+        newest = now
+    if not dt.timedelta(0) <= now - newest <= dt.timedelta(hours=36):
+        newest = now
+    return (newest - dt.timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
 
 
 # A live listing with its game's name, BGG rank and year; _listing() turns a row into what the pages show.
@@ -244,14 +253,14 @@ def deals():
 
 @source("bgf.new", ttl=300)
 def new_listings(days=1):
-    """Live listings first seen in the last `days`: those under their usual price (scored.csv), biggest saving
+    """Live listings first seen in the `days` before the last check (_since): those under their usual price (scored.csv), biggest saving
     first, and the rest, newest first."""
     valued = scored.get().data or {"available": False, "by_link": {}, "file_time": None}
     conn = db()
     try:
         rows = conn.execute(f"""{POST} WHERE p.Is_Online = 1 AND COALESCE(p.Ignore, 0) = 0
                                 AND p.First_Seen LIKE '20%' AND p.First_Seen >= ? ORDER BY p.First_Seen DESC""",
-                            (_since(days),)).fetchall()
+                            (_since(days, conn),)).fetchall()
     finally:
         conn.close()
     items = [_listing(r, valued["by_link"]) for r in rows]
@@ -263,7 +272,7 @@ def new_listings(days=1):
 
 @source("bgf.new_deals", ttl=300)
 def new_deals():
-    """Listings first seen in the last 24 hours that are under their usual price, biggest saving first."""
+    """Listings first seen in the 24 hours before the last check that are under their usual price, biggest saving first."""
     n = new_listings.get(1).data
     return {"available": n["available"], "deals": n["cheap"], "file_time": n["file_time"]}
 
@@ -407,7 +416,7 @@ def market():
                                   WHERE Date >= ? GROUP BY day ORDER BY day""", (since30,)).fetchall()
         last_scrape = conn.execute("SELECT MAX(Date) FROM Price_History").fetchone()[0]
         n_new = conn.execute("""SELECT COUNT(*) FROM Post WHERE Is_Online = 1 AND First_Seen LIKE '20%'
-                                AND First_Seen >= ?""", (_since(1),)).fetchone()[0]
+                                AND First_Seen >= ?""", (_since(1, conn),)).fetchone()[0]
     finally:
         conn.close()
     # Every day of the last 30, a day without a scrape as None (a gap, not zero listings).

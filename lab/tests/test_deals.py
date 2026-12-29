@@ -111,6 +111,22 @@ def test_new_and_cheap(bgf_dir):
     assert bgf.new_listings.fn(3)["total"] == 5                                        # the 60-hour-old one too
 
 
+def test_new_in_the_evening(bgf_dir):
+    """Pages are read by day and taken in at 04:30: at 21:00 the newest one is over 24 hours old. Yesterday's new ads
+    stay "new" until the next night's, but not for days when nothing is taken in any more."""
+    def shift(hours):       # the newest page read `hours` ago, one new ad seen three hours before it
+        db = sqlite3.connect(bgf_dir / "Games.db")
+        db.execute("DELETE FROM Price_History")
+        db.execute("INSERT INTO Price_History VALUES ('x', 40, ?)", (paris(hours),))
+        db.execute("UPDATE Post SET First_Seen = ?", (paris(1000),))
+        db.execute("UPDATE Post SET First_Seen = ? WHERE Link LIKE '%a-cheap'", (paris(hours + 3),))
+        db.commit()
+        db.close()
+        return bgf.new_listings.fn(1)["total"], bgf.market.fn()["n_new"]
+    assert shift(26) == (1, 1)
+    assert shift(24 * 5) == (0, 0)
+
+
 def test_new_before_scored_exists(bgf_dir):
     """Until BoardGameFinder writes scored.csv, everything new is listed, nothing called cheap."""
     (bgf_dir / "Output" / "scored.csv").unlink()
