@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "tastematch/_shared.html" import shared_card with context %}
+{% set line = (((what.name ~ " and ") if what.name else "") ~ what.match.who ~ (" rate games alike" if what.name else ": the board game reviewer who shares my taste")) if what.match else "No board game reviewer shares this taste for sure yet" %}
+{% block title %}{{ line }} · Taste Match{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/tastematch.css?v={{ STATIC_V }}">
+<meta property="og:title" content="{{ line }}"><meta property="og:description" content="Which YouTube board game reviewers share your taste? Compare your BoardGameGeek ratings.">{% endblock %}
+{% block main %}
+<section class="tm-find">
+  <span class="eyebrow">Taste Match</span>
+  <h1 class="tm-find-title">{{ line }}</h1>
+  {{ shared_card(what) }}
+  <p class="mt-4"><a class="btn primary" href="{{ R }}/find">{{ icon("search") }}Find yours</a></p>
+  <p class="xs muted">You need a BoardGameGeek account with about 100 rated games. <a href="{{ R }}/about">How it works</a></p>
+</section>
+{% endblock %}

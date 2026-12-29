@@ -3,13 +3,28 @@
 {% block title %}{{ uname }} · Taste Match{% endblock %}
 {% block head %}<link rel="stylesheet" href="/static/tastematch.css?v={{ STATIC_V }}">
 {% if st and st.state in ("waiting", "queued", "working") %}<noscript><meta http-equiv="refresh" content="6"></noscript>{% endif %}{% endblock %}
+{%- macro again(value, label) -%}
+<form class="tm-find-form" action="{{ R }}/find" method="get" role="search">
+  <label class="sr-only" for="bgg-name">BoardGameGeek username</label>
+  <input class="input" id="bgg-name" name="name" value="{{ value }}" placeholder="Your BoardGameGeek username" autocapitalize="off" spellcheck="false" maxlength="120" required>
+  <button class="btn primary" type="submit">{{ icon("search") }}{{ label }}</button>
+</form>
+{%- endmacro %}
 {% block main %}
 <section class="tm-find">
   <span class="eyebrow">Taste Match for {{ uname }}</span>
   {% if not st %}
-  <h1 class="tm-find-title">No match for {{ uname }} yet</h1>
-  <p class="soft tm-find-lede">Matches are kept for a day. Start one to read {{ uname }}'s BoardGameGeek ratings and find the reviewers who share that taste.</p>
+  <h1 class="tm-find-title">No result for {{ uname }} right now</h1>
+  <p class="soft tm-find-lede">Results are deleted after a day. Start again to read {{ uname }}'s public BoardGameGeek ratings and look for reviewers who share that taste.</p>
   <p><a class="btn primary" href="{{ R }}/find?name={{ uname | urlencode }}">{{ icon("search") }}Find {{ uname }}'s reviewers</a></p>
+  {% elif st.state == "error" and st.error == why.NO_USER %}
+  <h1 class="tm-find-title">BoardGameGeek doesn't know this name</h1>
+  <p class="soft tm-find-lede">There is no user called <b>{{ uname }}</b>. Check the spelling: it is the name on your BoardGameGeek profile, not your real name or your e-mail. You can also paste the address of your profile page.</p>
+  {{ again(uname, "Try this name") }}
+  {% elif st.state == "error" and st.error == why.NO_RATINGS %}
+  <h1 class="tm-find-title">No ratings to compare yet</h1>
+  <p class="soft tm-find-lede">We see no rated games for <b>{{ uname }}</b> on BoardGameGeek (or the collection is private). Give the games you know a number from 1 to 10 there, then come back. Answers start at about 100 rated games.</p>
+  {{ again("", "Another name") }}
   {% elif st.state == "error" %}
   <h1 class="tm-find-title">That didn't work</h1>
   {{ alert(st.error, "warn") }}
@@ -19,10 +34,11 @@
   <div class="card mt-3">
     <div class="row" style="gap:12px"><span class="tm-spin" aria-hidden="true"></span>
       <div><b id="tm-step" role="status" aria-live="polite">{{ st.step or "Waiting for a free slot" }}</b>
-        <div class="xs muted" id="tm-ahead">{% if st.state == "queued" and st.ahead %}{{ st.ahead }} ahead of you{% endif %}</div>
-        <div class="xs muted" id="tm-usual"{% if st.state == "waiting" %} hidden{% endif %}>This page updates itself. It usually takes under a minute.</div>
-        <div class="xs muted" id="tm-bgg"{% if st.state != "waiting" %} hidden{% endif %}>BoardGameGeek puts this list together when somebody asks for it, which can take a few seconds or several minutes. The comparison starts by itself once the list is here. You can leave: your reviewers will be at this address for a day.</div></div></div>
+        <div class="xs muted" id="tm-ahead">{% if st.state == "queued" and st.ahead %}{{ st.ahead }} ahead of you{% if st.about %}, {% if st.about < 90 %}about {{ [st.about // 10 * 10, 10] | max }} seconds{% else %}about {{ (st.about / 60) | round | int }} minutes{% endif %}{% endif %}{% endif %}</div>
+        <div class="xs muted" id="tm-usual"{% if st.state == "waiting" %} hidden{% endif %}>Often done within a minute, longer when BoardGameGeek is slow. One person is matched at a time.</div>
+        <div class="xs muted" id="tm-bgg"{% if st.state != "waiting" %} hidden{% endif %}>BoardGameGeek puts this list together when somebody asks for it, which can take a few seconds or several minutes. The comparison starts by itself once the list is here.</div></div></div>
   </div>
+  <p class="small soft mt-3">This page updates itself. You can leave: your result will be at this address for a day.</p>
   {% endif %}
 </section>
 {% endblock %}
@@ -36,7 +52,8 @@
       if (st.step && step.textContent !== st.step) step.textContent = st.step;
       document.getElementById("tm-usual").hidden = st.state === "waiting";
       document.getElementById("tm-bgg").hidden = st.state !== "waiting";
-      ahead.textContent = st.state === "queued" && st.ahead ? st.ahead + " ahead of you" : "";
+      var s = st.about, t = !s ? "" : s < 90 ? ", about " + Math.max(10, Math.floor(s / 10) * 10) + " seconds" : ", about " + Math.round(s / 60) + " minutes";
+      ahead.textContent = st.state === "queued" && st.ahead ? st.ahead + " ahead of you" + t : "";
       setTimeout(tick, 3000);
     }).catch(function () { setTimeout(tick, 6000); });
   }

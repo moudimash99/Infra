@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "tastematch/_shared.html" import shared_card with context %}
+{% block title %}Share · Taste Match{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/tastematch.css?v={{ STATIC_V }}">{% endblock %}
+{% block main %}
+<section class="tm-find">
+  <a class="back" href="{{ R }}/u/{{ uname | urlencode }}">{{ icon("chevron-left") }}Your result</a>
+  <h1 class="tm-find-title">A link that says only this</h1>
+  {{ shared_card(what) }}
+  <form class="card mt-3" id="tm-share" method="get" action="{{ R }}/u/{{ uname | urlencode }}/share">
+    <h3 class="mb-2">Add to it</h3>
+    <label class="tm-tick"><input type="checkbox" name="who" value="1"{{ " checked" if who }}> My BoardGameGeek name, {{ uname }}</label>
+    {% if ups %}<label class="tm-tick"><input type="checkbox" name="kinds" value="1"{{ " checked" if kinds }}> What I like more than most: {{ ups | join(", ") }}</label>{% endif %}
+    <noscript><button class="btn sm" type="submit">Change the link</button></noscript>
+  </form>
+  <div class="tm-find-form"><input class="input" id="tm-link" value="{{ link }}" readonly aria-label="Your link"><button class="btn primary" id="tm-copy" type="button">{{ icon("link") }}<span>Copy the link</span></button></div>
+  <p class="xs muted">What you see above is in the link itself. We store nothing for it, so it keeps working after your result is deleted, and it can't be taken back once sent.{% if not who %} Your name isn't in it.{% endif %}</p>
+</section>
+{% endblock %}
+{% block scripts %}<script>
+(function () {
+  var form = document.getElementById("tm-share"), link = document.getElementById("tm-link"), copy = document.getElementById("tm-copy");
+  form.addEventListener("change", function () { form.submit(); });
+  copy.addEventListener("click", function () {
+    link.select();
+    function done() { copy.querySelector("span").textContent = "Copied"; }
+    if (navigator.clipboard) navigator.clipboard.writeText(link.value).then(done, function () {}); else if (document.execCommand("copy")) done();
+  });
+})();
+</script>{% endblock %}

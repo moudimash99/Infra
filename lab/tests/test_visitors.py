@@ -386,7 +386,7 @@ def test_only_find_starts_a_match_and_old_ones_are_forgotten(lab, monkeypatch):
     monkeypatch.setattr(taste, "run_score", lambda ratings=None, timeout=0, **k: raw_result())
     c = TestClient(site_bgt.app)
     t = c.get("/u/bot01").text                       # a crawler visiting /u/... starts nothing
-    assert visitors._q.qsize() == 0 and "No match for bot01 yet" in t and "/find?name=bot01" in t
+    assert visitors._q.qsize() == 0 and "No result for bot01 right now" in t and "/find?name=bot01" in t
     assert c.get("/u/bot01/status").json() == {"state": None, "step": None, "ahead": None, "error": None}
     c.get("/find?name=old+timer")
     visitors.run(visitors._q.get())
@@ -687,3 +687,91 @@ def test_without_the_setting_bgg_itself_is_asked_as_before(lab, monkeypatch):
     for req, timeout in asked:
         assert req.full_url.startswith("https://boardgamegeek.com/xmlapi2/collection?") and timeout == 60
         assert req.get_header("Authorization") == "Bearer test-token" and not req.get_header("Prefer")
+
+
+# ---- names, limits, links -------------------------------------------------------------------------------------------
+
+def test_a_pasted_profile_address_is_the_name():
+    assert visitors.typed("https://boardgamegeek.com/user/Some%20Body?x=1") == "Some Body"
+    assert visitors.typed(" boardgamegeek.com/profile/somebody ") == "somebody" and visitors.typed(" Some  Body ") == "Some Body"
+
+
+def test_a_wrong_name_can_be_corrected_on_the_page(lab, monkeypatch):
+    from starlette.testclient import TestClient
+    from app import site_bgt
+    c = TestClient(site_bgt.app)
+    for name, error, title in (("ghost99", visitors.NO_USER, "BoardGameGeek doesn't know this name"),
+                               ("empty99", visitors.NO_RATINGS, "No ratings to compare yet")):
+        def fails(_name, why=error):
+            raise visitors.VisitorError(why)
+        monkeypatch.setattr(visitors, "fetch_ratings", fails)
+        visitors.ask(name)
+        visitors.run(visitors._q.get())
+        t = c.get(f"/u/{name}").text
+        assert title in t and 'action="/find"' in t and "That didn't work" not in t
+    monkeypatch.setattr(taste, "stats", Fixed({}))
+    assert "e-mail address" in c.get("/find?name=me%40example.org").text
+
+
+def test_the_limit_says_when_it_ends(lab, monkeypatch):
+    monkeypatch.setattr(visitors, "PER_HOUR", 2)
+    visitors._recent[:] = [time.time() - 1800, time.time() - 60]
+    with pytest.raises(visitors.VisitorError, match="about 30 minutes"):
+        visitors.ask("third99")
+
+
+def test_the_queue_says_how_long(lab, monkeypatch):
+    monkeypatch.setattr(visitors, "_took", [])
+    for name in ("one1", "two2", "three3"):
+        visitors.ask(name)
+    assert "about" not in visitors.status("three3")                 # nothing measured yet: no figure
+    monkeypatch.setattr(visitors, "_took", [20, 40, 30])
+    assert visitors.status("three3")["ahead"] == 2 and visitors.status("three3")["about"] == 90
+
+
+def test_read_again_and_delete_now(lab, monkeypatch):
+    from starlette.testclient import TestClient
+    from app import site_bgt
+    monkeypatch.setattr(taste, "stats", Fixed({}))
+    monkeypatch.setattr(visitors, "fetch_ratings", lambda name: {13: 6.5})
+    monkeypatch.setattr(taste, "run_score", lambda ratings=None, timeout=0, **k: raw_result())
+    c = TestClient(site_bgt.app)
+    visitors.ask("Some Body")
+    visitors.run(visitors._q.get())
+    assert visitors.ask("Some Body")["state"] == "done"
+    assert c.post("/u/Some Body/again", follow_redirects=False).status_code == 303
+    assert visitors.status("Some Body")["state"] == "queued" and not visitors.forget("Some Body")   # not while it is made
+    visitors.run(visitors._q.get())
+    assert c.get("/u/Some Body/forget").status_code == 405                                         # a link can't delete
+    assert "are deleted" in c.post("/u/Some Body/forget").text
+    assert visitors.status("Some Body") is None and visitors.result("Some Body") is None
+
+
+def test_a_shared_link_says_only_what_was_ticked(lab, monkeypatch):
+    import html
+    import re
+    from starlette.testclient import TestClient
+    from app import access, site_bgt
+    from app.sources import insights, share
+    raw = raw_result()
+    raw["reviewers"][0].update(says="shares your taste", n=60, rank_n=60)
+    raw.update(enough=30, shrink=25)
+    monkeypatch.setattr(taste, "things", Fixed({}))
+    monkeypatch.setattr(insights, "taste_profile", lambda s: {k: {"up": [{"name": "Economic", "lean": .5, "n": 9}], "down": []}
+                                                              for k in ("category", "designer", "mechanic")})
+    monkeypatch.setattr(visitors, "fetch_ratings", lambda name: {13: 6.5})
+    monkeypatch.setattr(taste, "run_score", lambda ratings=None, timeout=0, **k: raw)
+    visitors.ask("Some Body")
+    visitors.run(visitors._q.get())
+    c = TestClient(site_bgt.app)
+    link = lambda q="": html.unescape(re.search(r'id="tm-link" value="[^"]*?(/s/[^"]+)"', c.get("/u/Some Body/share" + q).text)[1])
+    plain, full = link(), link("?who=1&kinds=1")
+    assert set(share.unpack(plain[3:])) == {"day", "hosts", "match"}
+    visitors.forget("Some Body")                                            # the link outlives the result
+    t = c.get(plain).text
+    assert "Paul" in t and "On 60 games" in t and "Some Body" not in t and "Economic" not in t and "/u/" not in t
+    t = c.get(full).text
+    assert "Some Body and Paul rate games alike" in t and "Economic" in t
+    assert c.get(plain[:-1] + ("A" if plain[-1] != "A" else "B")).status_code == 404                # nobody writes their own
+    assert access.open_path(full) and access.open_path("/u/Some Body/share") and not access.open_path("/s/../pipeline")
+    assert c.get("/u/Some Body/share", follow_redirects=False).headers["location"] == "/u/Some%20Body"

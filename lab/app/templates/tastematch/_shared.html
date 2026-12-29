@@ -1,0 +1,15 @@
+{#- What a shared link says (sources/share.py): the same card on the page that makes it and on the page it opens -#}
+{% from "tastematch/_tm.html" import who, signed, meter, scale with context %}
+{% macro shared_card(what) -%}
+{% set m = what.match %}<div class="hero">
+    <span class="eyebrow">{{ what.name ~ "'s closest match" if what.name else "Closest match" }}</span>
+    {% if m %}<div class="tm-hero-row">{{ who(m.who, m.who, "xl") }}
+      <div class="grow"><h2 class="tm-hero-name">{{ m.who }}</h2><span class="soft small">{{ m.of or "The whole channel" }}</span></div>
+      <div class="big accent">{{ signed(m.m) }}</div></div>
+    {{ meter(m.m, m.low, m.high, True) }}{{ scale() }}
+    <p class="small soft mt-3">On {{ m.n }} games both rated, {{ m.who }} tends to go above or below BoardGameGeek's average in the same places. The true match is likely between {{ signed(m.low) }} and {{ signed(m.high) }}.</p>
+    {% else %}<h2 class="tm-hero-name mt-3">Nobody yet</h2><p class="small soft mt-3">Compared with {{ what.hosts }} YouTube reviewers, and none is a sure match. That is the usual answer.</p>{% endif %}
+    {% if what.kinds %}<p class="small">Likes these more than most people do: <b>{{ what.kinds | join(", ") }}</b>.</p>{% endif %}
+    <p class="xs muted mb-0">Worked out on {{ what.day }}.</p>
+  </div>
+{%- endmacro %}

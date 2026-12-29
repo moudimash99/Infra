@@ -91,5 +91,20 @@
 {% endif %}
 
 
-<p class="small muted">Results are kept for a day. <a href="{{ R }}/about">How the match works</a> · <a href="{{ R }}/find">Try another name</a></p>
+{% if rules.honest and not look.few %}
+<section class="section"><div class="card">
+  <h3 class="mb-2">Tell a friend</h3>
+  <p class="small soft">Make a link that says only what you tick. This page's own address would show them your name and your ratings, and stops working after a day.</p>
+  <p class="mt-3 mb-0"><a class="btn" href="{{ R }}/u/{{ uname | urlencode }}/share">{{ icon("link") }}Choose what the link says</a></p>
+</div></section>
+{% endif %}
+<section class="section"><div class="card">
+  <h3 class="mb-2">What we keep</h3>
+  <p class="small soft">Your BoardGameGeek name, your ratings and this result, until a day after it was made. Until then, anybody who enters your name sees this page, as your ratings are public on BoardGameGeek.</p>
+  <div class="tm-find-form">
+    <form method="post" action="{{ R }}/u/{{ uname | urlencode }}/again"><button class="btn" type="submit">{{ icon("refresh") }}Read my ratings again</button></form>
+    <form method="post" action="{{ R }}/u/{{ uname | urlencode }}/forget"><button class="btn" type="submit">{{ icon("x") }}Delete it now</button></form>
+  </div>
+</div></section>
+<p class="small muted"><a href="{{ R }}/about">How the match works</a> · <a href="{{ R }}/find">Try another name</a></p>
 {% endblock %}

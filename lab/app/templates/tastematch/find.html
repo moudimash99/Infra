@@ -8,13 +8,14 @@
   <h1 class="tm-find-title">Which board game reviewers share your taste?</h1>
   <p class="soft tm-find-lede">Enter your BoardGameGeek username. We compare your ratings with what YouTube reviewers said about the same games.</p>
   {% if error %}{{ alert(error, "warn") }}{% endif %}
+  {% if gone %}{{ alert("Your ratings and your result are deleted.", "ok") }}{% endif %}
   <form class="tm-find-form" action="{{ R }}/find" method="get" role="search">
     <label class="sr-only" for="bgg-name">BoardGameGeek username</label>
-    <input class="input" id="bgg-name" name="name" value="{{ uname }}" placeholder="Your BoardGameGeek username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="40" required>
+    <input class="input" id="bgg-name" name="name" value="{{ uname }}" placeholder="Your BoardGameGeek username" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="120" required>
     <button class="btn primary" type="submit">{{ icon("search") }}Find my reviewers</button>
   </form>
   <p class="small soft"><b>You need about 100 rated games.</b> With fewer it is too few to tell, and even then "no sure match" is the usual answer. The more you have rated, the better the odds.</p>
-  <p class="xs muted">We read only your public ratings and post nothing. Your ratings and result are deleted after a day. <a href="{{ R }}/about">How it works</a></p>
+  <p class="xs muted">We read only your public ratings and post nothing. Your ratings and result are deleted after a day, or sooner if you ask. <a href="{{ R }}/about#data">Your data</a></p>
 </section>
 
 <section class="section grid md-3 gap-lg">

@@ -15,6 +15,7 @@ import logging
 import os
 import queue
 import re
+import statistics
 import threading
 import time
 import urllib.error
@@ -45,6 +46,9 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS visitors (key TEXT PRIMARY KEY, name TEXT
 
 
 OUR_FAULT = "Something went wrong on our side. Try again in a while."
+NO_USER = "There is no BoardGameGeek user with that name."
+NO_RATINGS = "This BoardGameGeek user hasn't rated any games yet (or the collection is private)."
+NO_GAMES = "None of the games you rated are in Taste Match's data yet."
 BUSY = ("waiting", "queued", "working")    # waiting: for BGG; queued: for the matching; working: being matched
 
 
@@ -54,6 +58,12 @@ class VisitorError(Exception):
 
 def key_of(name):
     return " ".join(name.split()).lower()
+
+
+def typed(text):
+    """The username in what somebody typed: the name itself, or the address of their BoardGameGeek page."""
+    m = re.match(r"\s*(?:https?://)?(?:www\.)?boardgamegeek\.com/(?:user|profile|collection/user)/([^/?#]+)", text, re.I)
+    return " ".join((urllib.parse.unquote(m.group(1)) if m else text).split())
 
 
 def valid(name):
@@ -133,7 +143,7 @@ def parse_ratings(root):
     """A collection's XML -> {bgg_id: rating out of 10} for the items the user rated."""
     if root.tag == "errors":
         msg = root.findtext("error/message") or ""
-        raise VisitorError("There is no BoardGameGeek user with that name." if "invalid username" in msg.lower()
+        raise VisitorError(NO_USER if "invalid username" in msg.lower()
                            else f"BoardGameGeek: {msg or 'an error'}")
     out = {}
     for it in root.findall("item"):
@@ -166,6 +176,7 @@ _waiting = set()        # keys whose ratings are being waited for, each in its o
 _recent = []            # times of new requests, for PER_HOUR
 _by_client = {}         # client -> times of their new requests, for PER_CLIENT_HOUR
 _current = None         # the name being worked on now
+_took = []              # seconds the last matches took, for "about 2 minutes" in the queue
 _parsed = {}            # key -> (done, built result): the pages read the same result many times
 
 
@@ -202,6 +213,8 @@ def status(name):
         with _q.mutex:
             waiting = list(_q.queue)
         out["ahead"] = (waiting.index(out["key"]) if out["key"] in waiting else 0) + (1 if _current else 0)
+        if len(_took) >= 3:
+            out["about"] = round((out["ahead"] + 1) * statistics.median(_took))
     return out
 
 
@@ -225,31 +238,60 @@ def result(name):
 
 
 def purge():
-    """Forget visitors after KEEP_S: their BGG ratings and result go, as the pages say."""
+    """Forget visitors after KEEP_S: their BGG ratings and result go, as the pages say, and who asked after an hour."""
+    now = time.time()
+    for key, (done, _built) in list(_parsed.items()):
+        if done < now - KEEP_S:
+            _parsed.pop(key, None)
+    for client, times in list(_by_client.items()):
+        if not times or now - times[-1] > 3600:
+            _by_client.pop(client, None)
     with _db() as c:
         c.execute("""DELETE FROM visitors WHERE state NOT IN ('waiting', 'queued', 'working')
-                     AND COALESCE(done, asked, 0) < ?""", (time.time() - KEEP_S,))
+                     AND COALESCE(done, asked, 0) < ?""", (now - KEEP_S,))
 
 
-def ask(name, client=None):
+def forget(name):
+    """Delete a visitor's ratings and result now. False while their match is still being made."""
+    key = key_of(name)
+    st = status(name)
+    if st and st["state"] in BUSY:
+        return False
+    with _db() as c:
+        c.execute("DELETE FROM visitors WHERE key = ?", (key,))
+    _parsed.pop(key, None)
+    return True
+
+
+def _minutes(until, now):
+    n = max(1, round((until - now) / 60))
+    return f"about {n} minutes" if n > 1 else "a minute"
+
+
+def ask(name, client=None, fresh=False):
     """Start (or reuse) a match for name. Returns the status; raises VisitorError when it can't be taken now.
-    client: who asks (their IP), for PER_CLIENT_HOUR."""
+    client: who asks (their IP), for PER_CLIENT_HOUR. fresh: read the ratings again though a result is kept."""
     name = " ".join(name.split())
     if not valid(name):
-        raise VisitorError("That doesn't look like a BoardGameGeek username.")
+        raise VisitorError("That looks like an e-mail address. Use the name on your BoardGameGeek profile." if "@" in name else
+                           "That doesn't look like a BoardGameGeek username: 2 to 40 letters, digits, spaces and _ . - signs.")
     key, now = key_of(name), time.time()
     with _lock:
         purge()
         st = status(name)
-        if st and (st["state"] in BUSY or (st["state"] == "done" and now - (st["done"] or 0) < KEEP_S)):
+        if st and (st["state"] in BUSY or (st["state"] == "done" and not fresh and now - (st["done"] or 0) < KEEP_S)):
             return st
         _recent[:] = [t for t in _recent if now - t < 3600]
-        if len(_recent) >= PER_HOUR or _q.qsize() + len(_waiting) >= QUEUE_MAX:
-            raise VisitorError("Lots of people are matching right now. Try again in a few minutes.")
+        if len(_recent) >= PER_HOUR:
+            raise VisitorError("Lots of people are matching right now, and we ask BoardGameGeek for only so many lists an "
+                               f"hour. Try again in {_minutes(_recent[-PER_HOUR] + 3600, now)}.")
+        if _q.qsize() + len(_waiting) >= QUEUE_MAX:
+            raise VisitorError("Lots of people are matching right now, and the queue is full. Try again in a few minutes.")
         if client:
             mine = _by_client[client] = [t for t in _by_client.get(client, []) if now - t < 3600]
             if len(mine) >= PER_CLIENT_HOUR:
-                raise VisitorError("You've started a lot of matches in the last hour. Try again a bit later.")
+                raise VisitorError("You've started a lot of matches in the last hour. Try again in "
+                                   f"{_minutes(mine[-PER_CLIENT_HOUR] + 3600, now)}.")
             mine.append(now)
             for c in [c for c, ts in _by_client.items() if not ts or now - ts[-1] > 3600]:
                 del _by_client[c]
@@ -299,8 +341,10 @@ def _work():
     while True:
         key = _q.get()
         _current = key
+        began = time.monotonic()
         try:
             run(key)
+            _took[:] = [*_took[-9:], time.monotonic() - began]
         except Exception:      # noqa: BLE001 - one visitor's failure must not stop the queue
             log.exception("visitor %s failed", key)
         finally:
@@ -315,7 +359,7 @@ def _row(key):
 
 def _rated(ratings):
     if not ratings:
-        raise VisitorError("This BoardGameGeek user hasn't rated any games yet (or the collection is private).")
+        raise VisitorError(NO_RATINGS)
     return ratings
 
 
@@ -347,7 +391,7 @@ def run(key):
              ratings=json.dumps(ratings))
         raw = taste.run_score(ratings=ratings, timeout=300)
         if not raw.get("user"):
-            raise VisitorError("None of the games you rated are in Taste Match's data yet.")
+            raise VisitorError(NO_GAMES)
         _set(key, state="done", step="", done=time.time(), result=json.dumps(raw))
 
 

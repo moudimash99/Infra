@@ -7,7 +7,9 @@ pipeline that turns YouTube reviews into verdicts.
   /videos                  the round's reviews; /v/{id}: one review's verdicts and transcript
   /pipeline                how far the round is, what runs now, problems, runs
   /find, /u/{name}         anyone's matches from their BGG username (sources/visitors.py); ?u={name} on a reviewer
-                           page shows it against that visitor
+                           page shows it against that visitor; POST /u/{name}/again reads their ratings anew,
+                           POST /u/{name}/forget deletes them and the result
+  /u/{name}/share, /s/{..} the result as a link that says only what the visitor ticked (sources/share.py)
   /about                   how it works: where the verdicts come from, how a match is worked out
   /img/{bgg_id}-{s|m|l}.jpg  box art, fetched and shrunk by the lab (images.py)
 """
@@ -21,7 +23,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from . import charts, images, store
-from .sources import Reading, bgt, insights, taste, visitors
+from .sources import Reading, bgt, insights, share, taste, visitors
 from .access import OPEN_HOSTS
 from .web import day_labels, page, site, templates
 
@@ -162,14 +164,20 @@ def _client(request):
 @app.get("/find", response_class=HTMLResponse)
 def find(request: Request, name: str = ""):
     """The only page that starts a match (a visit to /u/{name} never does, so a crawler can't fill the queue)."""
-    name = " ".join(name.split())
-    if name:
-        try:
-            visitors.ask(name, client=_client(request))
-            return RedirectResponse(f"{_root(request)}/u/{quote(name)}", status_code=303)
-        except visitors.VisitorError as e:
-            return page(request, "tastematch/find.html", uname=name, error=str(e), stats=taste.stats.get())
-    return page(request, "tastematch/find.html", uname="", error="", stats=taste.stats.get())
+    name = visitors.typed(name)
+    return _ask(request, name) if name else _find_page(request)
+
+
+def _find_page(request, name="", error="", gone=False):
+    return page(request, "tastematch/find.html", active="/find", uname=name, error=error, gone=gone, stats=taste.stats.get())
+
+
+def _ask(request, name, fresh=False):
+    try:
+        visitors.ask(name, client=_client(request), fresh=fresh)
+    except visitors.VisitorError as e:
+        return _find_page(request, name, str(e))
+    return RedirectResponse(f"{_root(request)}/u/{quote(name)}", status_code=303)
 
 
 @app.get("/u/{name}", response_class=HTMLResponse)
@@ -182,7 +190,7 @@ def visitor(request: Request, name: str):
     if st and st["state"] == "done" and not s:      # over a day old: forgotten; a new match starts from /find
         st = None
     if not s:
-        return page(request, "tastematch/visitor_wait.html", active="/find", uname=name, st=st)
+        return page(request, "tastematch/visitor_wait.html", active="/find", uname=name, st=st, why=visitors)
     things = taste.things.get().data or {}
     scored = len(set(s["user"]) & insights.reviewed_ids(s))
     look = taste.outlook(s, scored)
@@ -195,12 +203,56 @@ def visitor(request: Request, name: str):
 
 @app.get("/u/{name}/status")
 def visitor_status(name: str):
-    """For the wait page's quiet polling: {state, step, ahead, error}."""
+    """For the wait page's quiet polling: {state, step, ahead, about (seconds), error}."""
     name = " ".join(name.split())
     if not visitors.valid(name):
         raise HTTPException(404)
     st = visitors.status(name) or {}
-    return {k: st.get(k) for k in ("state", "step", "ahead", "error")}
+    return {k: st.get(k) for k in ("state", "step", "ahead", "about", "error")}
+
+
+@app.post("/u/{name}/again")
+def visitor_again(request: Request, name: str):
+    """Their ratings may have changed since: read them again, though a result is still kept."""
+    if not visitors.valid(name):
+        raise HTTPException(404)
+    return _ask(request, " ".join(name.split()), fresh=True)
+
+
+@app.post("/u/{name}/forget", response_class=HTMLResponse)
+def visitor_forget(request: Request, name: str):
+    if not visitors.valid(name):
+        raise HTTPException(404)
+    if not visitors.forget(name):
+        return RedirectResponse(f"{_root(request)}/u/{quote(' '.join(name.split()))}", status_code=303)
+    return _find_page(request, gone=True)
+
+
+def _public(request):
+    """Where a friend can open a link: the name without a login when there is one, else the name asked for."""
+    if _is_open(request) or not OPEN_HOSTS:
+        return str(request.base_url).rstrip("/")
+    return "https://" + sorted(OPEN_HOSTS)[0]
+
+
+@app.get("/u/{name}/share", response_class=HTMLResponse)
+def visitor_share(request: Request, name: str, who: str = "", kinds: str = ""):
+    """The link to send, next to exactly what it says: the match, and nothing else about the visitor unless ticked."""
+    s = visitors.result(name) if visitors.valid(name) else None
+    if not s or not taste.rules(s)["honest"]:
+        return RedirectResponse(f"{_root(request)}/u/{quote(' '.join(name.split()))}", status_code=303)
+    ups = [i["name"] for i in insights.taste_profile(s)["category"]["up"][:3]]
+    what = share.says(s, who == "1", ups if kinds == "1" else ())
+    return page(request, "tastematch/share.html", active="/find", uname=s["username"], what=what, ups=ups,
+                who=who == "1", kinds=kinds == "1", link=f"{_public(request)}/s/{share.pack(what)}")
+
+
+@app.get("/s/{token}", response_class=HTMLResponse)
+def shared(request: Request, token: str):
+    what = share.unpack(token) if re.fullmatch(share.TOKEN, token) else None
+    if not what:
+        raise HTTPException(404)
+    return page(request, "tastematch/shared.html", active="/find", what=what)
 
 
 @app.get("/for-you", response_class=HTMLResponse)

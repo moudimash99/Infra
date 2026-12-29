@@ -212,7 +212,7 @@ INTERNAL_HOSTS = {"lab.tools.svc", "lab.tools.svc.cluster.local"}   # Homepage's
 # Taste Match without a login (TM_OPEN_HOSTS, empty = none): only the visitor pages, never the owner's. Every other
 # path on these names is 404, whatever the app would answer, so a new page stays private until it is listed here.
 OPEN_HOSTS = {h.strip().lower() for h in os.environ.get("TM_OPEN_HOSTS", "").split(",") if h.strip()}
-OPEN_PATHS = re.compile(r"/(find|about|discover|for-you|u/[^/]+(/status)?|img/\d+-[sml]\.jpg|static/[\w./-]+"
+OPEN_PATHS = re.compile(r"/(find|about|discover|for-you|u/[^/]+(/status|/share|/forget|/again)?|s/[\w-]{16,700}\.[\w-]{22}|img/\d+-[sml]\.jpg|static/[\w./-]+"
                         r"|reviewers/[\w-]{1,20}:[\w.-]{1,60})")
 # Deals without a login (DEALS_OPEN_HOSTS, empty = none): the deal pages and box art only. Status and the run's files
 # (/status, /file/...) stay behind the login, like any page added later until it is listed here.
