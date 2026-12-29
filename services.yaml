@@ -211,7 +211,7 @@
     - "hostPath /srv/apps/couch-games on the server (one JSON file per room, deleted after 7 unused days; no backup needed)"
     - "Secret apps/couch-games-env (PASSWORD_HASH, a hash of the password; made by scripts/password.js in the repo)"
   code:
-    repo: C:\Users\Moudimash99\Documents\Coding\couch-games (only on this PC, not on GitHub yet)
+    repo: C:\Users\Moudimash99\Documents\Coding\couch-games (github.com/moudimash99/couch-games, private, since 2026-12-29)
     branch: main
   deploy: >-
     From the PC, Git Bash: scripts/deploy.sh sends the last commit to the server over ssh (git archive), builds it there
