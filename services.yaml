@@ -196,7 +196,7 @@
     ping: http://unmatched.apps.svc
 
 - name: couch-games
-  what: "Couch Games: board games (19 of them) with the TV as the table and each phone as a hand. Plain Node, no packages; the repo's README lists what the lobby shows."
+  what: "Couch Games: board games (26 of them) with the TV as the table and each phone as a hand. Plain Node, no packages; the repo's README lists what the lobby shows."
   kind: web-app
   system: board-games
   owner: games-web
