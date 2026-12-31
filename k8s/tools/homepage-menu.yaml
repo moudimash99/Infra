@@ -573,7 +573,7 @@ data:
       "alertmanager": {
        "group": "Monitoring",
        "title": "Alerts",
-       "what": "Turns Prometheus alerts into plain-word emails through Gmail SMTP",
+       "what": "Turns Prometheus alerts into plain-word emails through Gmail SMTP; critical ones also push to his phone (ntfy app, since 2026-12-31)",
        "url": null
       },
       "node-exporters": {
