@@ -13,6 +13,13 @@ Reads Infra/services.yaml and checks each service's `probes` against what is rea
   {systemd: unit}                unit active on the server
   {pc_task: "\\Task"}            Windows scheduled task enabled, last result 0
   {file_age: path, max_age_min: N}   file on this PC written within N minutes
+  {file_age: path, host: acer, max_age_min: N}   the same for a file on a node (read over ssh); a * or ? in the
+                                 file name means the newest match
+  {file_match: acer:/path, repo_file: path}   a file copied by hand to a node is the repo's file as git stores it
+                                 at HEAD (md5); repo_file is absolute or relative to the Coding folder
+  {oldest_day: acer:/dir, max_days: N}   the oldest YYYY-MM-DD folder in dir is at most N days old (a clean-up that
+                                 stopped, like Frigate's recordings)
+  Node probes: one ssh call per host, 5 s to connect; a node that can't be read is a WARN, never a FAIL.
   {http: url, expect: [200]}     answers with one of those codes (from this PC)
 Then lists what runs but is not in the catalog, what the catalog names but is missing, code that is newer than
 the image that runs (the image tag's date against the repo's commits, also for code.libs), commits not pushed, and
@@ -36,6 +43,7 @@ import yaml
 INFRA = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CTX = "homelab"
 SERVER = "moudimash99@192.168.1.116"
+HOSTS = {"server": SERVER, "acer": "moudimash99@192.168.1.93"}   # names node probes may use
 NOW = dt.datetime.now(dt.timezone.utc)
 SEV = {"OK": 0, "WARN": 1, "FAIL": 2}
 
@@ -200,6 +208,8 @@ def probe(p, s):
         if res not in (0, 267009, 267011):   # 0 = ok, 0x41301 running, 0x41303 not yet run
             return "WARN", f"{p['pc_task']}: {when}, last result 0x{res & 0xFFFFFFFF:X} (failed)", []
         return "OK", f"{p['pc_task']}: {when}, ok", []
+    if "file_match" in p or "oldest_day" in p or ("file_age" in p and "host" in p):
+        return probe_node(p, s)
     if "file_age" in p:
         path, limit = p["file_age"], p.get("max_age_min", 60)
         if not os.path.exists(path):
@@ -216,6 +226,122 @@ def probe(p, s):
             return "FAIL", f"{url}: {type(e).__name__}", []
         return ("OK" if code in expect else "FAIL"), f"{url}: HTTP {code}", []
     return "WARN", f"unknown probe {p}", []
+
+
+# ---------------------------------------------------------------- files on a node (one ssh call per host)
+NODE_KEYS = ("file_match", "oldest_day")
+SAFE_NAME = re.compile(r"^[A-Za-z0-9._*?-]+$")
+
+
+def node_target(p):
+    """(host name, path on it) of a node probe, or None."""
+    if "file_age" in p and "host" in p:
+        return p["host"], p["file_age"]
+    for k in NODE_KEYS:
+        if k in p:
+            host, _, path = str(p[k]).partition(":")
+            return host, path
+    return None
+
+
+def node_cmd(p, path):
+    """The read-only shell command for one probe; prints '<mtime> <md5 or -> <name>' lines or day folder names."""
+    q = shlex_quote
+    if "oldest_day" in p:
+        return f"ls -1 {q(path)}"
+    folder, name = os.path.dirname(path) or "/", os.path.basename(path)
+    if not SAFE_NAME.match(name):
+        return "echo 'bad file name' >&2; false"
+    files = name if ("*" in name or "?" in name) else q(name)
+    md5 = "md5sum" if "file_match" in p else "true"
+    return (f"cd {q(folder)} && for f in {files}; do [ -e \"$f\" ] || continue; "
+            f"m=$({md5} \"$f\" 2>/dev/null || sudo -n {md5} \"$f\"); echo \"$(stat -c %Y \"$f\") ${{m%% *}} $f\"; done")
+
+
+def shlex_quote(x):
+    return "'" + str(x).replace("'", "'\\''") + "'"
+
+
+def node_reads(services):
+    """Runs every node probe's command, one ssh call per host. Returns {probe key: (ok, output)}."""
+    by_host = {}
+    for svc in services:
+        for p in svc.get("probes") or []:
+            t = node_target(p)
+            if t:
+                by_host.setdefault(t[0], []).append(p)
+    out = {}
+    for host, ps in by_host.items():
+        keys = [json.dumps(p, sort_keys=True) for p in ps]
+        if host not in HOSTS:
+            out.update({k: (False, f"unknown host {host!r} (known: {', '.join(HOSTS)})") for k in keys})
+            continue
+        script = "; ".join(f"echo =====P{i}; ( {node_cmd(p, node_target(p)[1])} ) 2>&1; echo =====E{i} $?"
+                           for i, p in enumerate(ps))
+        rc, text, err = run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", HOSTS[host], script], timeout=15)
+        for i, k in enumerate(keys):
+            m = re.search(rf"=====P{i}\n(.*?)=====E{i} (\d+)", text, re.S)
+            if not m:
+                out[k] = (False, f"could not reach {host}: {(err.strip() or 'no answer')[:120]}")
+            else:
+                out[k] = (m.group(2) == "0", m.group(1).strip())
+    return out
+
+
+def repo_blob(repo_file):
+    """(md5, date of the last commit on it) of a file as git stores it at HEAD, or (None, why)."""
+    path = repo_file if os.path.isabs(repo_file) else os.path.join(os.path.dirname(INFRA), repo_file)
+    folder = os.path.dirname(path)
+    top = git(folder, "rev-parse", "--show-toplevel")
+    if not top:
+        return None, f"{repo_file}: not in a git checkout"
+    rel = os.path.relpath(path, top).replace("\\", "/")
+    try:
+        blob = subprocess.run(["git", "-C", top, "show", f"HEAD:{rel}"], capture_output=True, timeout=30).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        blob = b""
+    if not blob:
+        return None, f"{rel} is not in {os.path.basename(top)}'s HEAD"
+    import hashlib
+    return hashlib.md5(blob).hexdigest(), git(top, "log", "-1", "--format=%cs", "--", rel)
+
+
+def day(ts):
+    return dt.datetime.fromtimestamp(ts, dt.timezone.utc).astimezone().strftime("%Y-%m-%d")
+
+
+def probe_node(p, s):
+    host, path = node_target(p)
+    ok, text = s.get("node", {}).get(json.dumps(p, sort_keys=True), (False, "not read"))
+    where = f"{host}:{path}"
+    if not ok and not text.startswith(("could not", "unknown")):
+        return "WARN", f"could not read {where}: {text[:120] or 'no answer'}", []
+    if not ok:
+        return "WARN", f"{where}: {text}", []
+    if "oldest_day" in p:
+        days = sorted(d for d in text.split() if re.fullmatch(r"\d{4}-\d{2}-\d{2}", d))
+        if not days:
+            return "WARN", f"{where}: no day folders", []
+        old = (NOW.astimezone().date() - dt.date.fromisoformat(days[0])).days
+        limit = p.get("max_days", 15)
+        return (("OK" if old <= limit else "WARN"),
+                f"{where}: oldest day {days[0]}, {old} days kept (limit {limit}){'' if old <= limit else ': the clean-up has stopped'}", [])
+    rows = [ln.split(" ", 2) for ln in text.splitlines() if ln.count(" ") >= 2]
+    rows = [r for r in rows if r[0].isdigit()]
+    if not rows:
+        return "FAIL" if "file_age" in p else "WARN", f"{where}: missing on {host}", []
+    mtime, md5, name = max(rows, key=lambda r: int(r[0]))
+    if "file_age" in p:
+        limit, m = p.get("max_age_min", 60), (NOW.timestamp() - int(mtime)) / 60
+        return (("OK" if m <= limit else "FAIL"),
+                f"{name} on {host} written {human(m / 60)} ago, on {day(int(mtime))} (limit {human(limit / 60)})", [])
+    want, when = repo_blob(p.get("repo_file", ""))
+    if want is None:
+        return "WARN", f"{where}: {when}", []
+    if md5 == want:
+        return "OK", f"{name} on {host} is the repo's file (last changed {when})", []
+    return ("WARN", f"{name} on {host} is not the repo's file: the repo last changed it on {when}, "
+                    f"the copy on {host} is dated {day(int(mtime))}", [])
 
 
 # ---------------------------------------------------------------- code against what really runs
@@ -335,6 +461,7 @@ def main():
     as_json, quiet = "--json" in sys.argv, "--quiet" in sys.argv
     services = yaml.safe_load(open(os.path.join(INFRA, "services.yaml"), encoding="utf-8"))
     s = gather()
+    s["node"] = node_reads(services)
     covered, results = set(), []
     for svc in services:
         rows, keys = [], []
