@@ -24,6 +24,11 @@ data:
       group_interval: 10m
       repeat_interval: 12h
       routes:
+        # Critical alarms also go to his phone (ntfy app), then on to the email routes below (continue).
+        - matchers: [severity="critical"]
+          receiver: ntfy
+          repeat_interval: 3h
+          continue: true
         # One-off events (a failed run, a kill for memory, an eviction): emailed once, no "over" email.
         - matchers: [kind="event"]
           receiver: email-once
@@ -48,6 +53,13 @@ data:
               Subject: '{{ template "homelab.subject" . }}'
             html: '{{ template "homelab.html" . }}'
             text: '{{ template "homelab.text" . }}'
+      # A push to the ntfy app on his phone. The address (a private ntfy.sh topic, with ntfy's own template for the
+      # title and text) is in Secret alert-ntfy, key url, never in this public repo.
+      - name: ntfy
+        webhook_configs:
+          - url_file: /etc/alertmanager/ntfy/url
+            send_resolved: true
+            max_alerts: 5
     inhibit_rules:
       # a machine that's down explains everything else on it
       - source_matchers: [alertname="NodeDown"]
@@ -149,6 +161,7 @@ spec:
             - { name: config, mountPath: /config }
             - { name: email-template, mountPath: /etc/alertmanager/templates, readOnly: true }
             - { name: secret, mountPath: /etc/alertmanager/secret, readOnly: true }
+            - { name: ntfy, mountPath: /etc/alertmanager/ntfy, readOnly: true }
             - { name: data, mountPath: /alertmanager }
           readinessProbe:
             httpGet: { path: /-/ready, port: http }
@@ -169,6 +182,10 @@ spec:
           secret:
             secretName: alert-smtp
             items: [{ key: password, path: password }]
+        - name: ntfy
+          secret:
+            secretName: alert-ntfy
+            items: [{ key: url, path: url }]
         - name: data
           emptyDir: {}
 ---
