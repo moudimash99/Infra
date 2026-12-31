@@ -298,12 +298,12 @@ groups:
           summary: "Frigate: not reporting"
           description: "Frigate is down or its metrics address changed."
       - alert: FrigateDetectorSlow
-        expr: frigate_detector_inference_speed_seconds > 0.1
+        expr: frigate_detector_inference_speed_seconds > 0.15
         for: 15m
         labels: { severity: warning }
         annotations:
           summary: "Frigate: detection slow ({{ $value | humanizeDuration }} per frame)"
-          description: "Normally about 10 ms on the Intel GPU (OpenVINO). Slower means it fell back to the CPU or the GPU is busy."
+          description: "Normally about 90 ms with the cat model v19 on the Intel GPU (OpenVINO; 7-day median 94 ms, peak 105 ms, 31 Dec). Over 150 ms means it fell back to the CPU or the GPU is busy."
       - alert: FrigateStorageLow
         expr: frigate_storage_free_bytes / frigate_storage_total_bytes < 0.10
         for: 30m
