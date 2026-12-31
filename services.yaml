@@ -1026,7 +1026,7 @@
               maximumFractionDigits: 0
 
 - name: alertmanager
-  what: Turns Prometheus alerts into plain-word emails through Gmail SMTP.
+  what: Turns Prometheus alerts into plain-word emails through Gmail SMTP; critical ones also push to his phone (ntfy app, since 2026-12-31).
   kind: monitoring
   system: monitoring
   owner: platform
@@ -1038,9 +1038,9 @@
   schedule: null
   url: "none: kubectl -n tools port-forward svc/alertmanager 9093:9093"
   data:
-    - "emptyDir (silences are lost on restart); Secret tools/alert-smtp (user, password, to)"
+    - "emptyDir (silences are lost on restart); Secret tools/alert-smtp (user, password, to); Secret tools/alert-ntfy (url: the private ntfy.sh topic, with ntfy's title template)"
   code: { repo: Infra, branch: main }
-  deploy: "Edit alertmanager.yaml and apply."
+  deploy: "Edit alertmanager.yaml, push to main; Flux applies it; then kubectl -n tools rollout restart deploy/alertmanager (the init container writes the config only at start)."
   check: "Readiness GET /-/ready; alert AlertEmailsFailing"
   probes:
     - {k8s: tools/Deployment/alertmanager}
