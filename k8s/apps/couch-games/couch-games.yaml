@@ -28,7 +28,9 @@ spec:
           image: docker.io/library/couch-games:54571b7
           imagePullPolicy: Never
           env:
-            - { name: PUBLIC_URL, value: "https://couch.machaka.net" }
+            # Open without a password since 2027-01-01 (user asked). To lock it again: put PUBLIC_URL back
+            # ("https://couch.machaka.net") and take the empty PASSWORD_HASH out; the Secret still holds the old one.
+            - { name: PASSWORD_HASH, value: "" }
             - { name: NODE_OPTIONS, value: "--max-old-space-size=256" }
           envFrom:
             - secretRef: { name: couch-games-env, optional: true }
