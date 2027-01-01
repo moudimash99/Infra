@@ -21,7 +21,10 @@
 #               libs (library repos built into the image), and `deployed` ONLY where status.py cannot tell: no git,
 #               copied by hand, built from uncommitted files, or a tag that does not name the code
 #   deploy, check
-#   probes      what status.py checks
+#   probes      what status.py checks (every kind is in its docstring). On a node (`server` or `acer`), read over ssh:
+#               file_match: <host>:<path> with repo_file: <path>  a file copied by hand is the repo's file at HEAD
+#               oldest_day: <host>:<dir> with max_days: N         the clean-up of dated folders still runs
+#               file_age: <path> with host: <host>, max_age_min: N   the file is still being written
 #   drift       where the repo, the README and what runs disagree, dated
 #   notes
 #   menu        its tile on lab.machaka.net (title, icon, description, href, pods, ping, widget, extra, hide).
