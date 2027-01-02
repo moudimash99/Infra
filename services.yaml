@@ -147,6 +147,7 @@
   drift: []
   notes:
     - "Docker fallback on the server: container `boardxplorer` (image boardxplorer-boardxplorer), Exited (137) 3 weeks ago, restart no."
+    - "96a25d7 deployed on 2027-01-02 (plan item 18, his yes of 2026-12-31; 38 tests pass in the image): Django's debug pages are off unless DJANGO_DEBUG=1 (a wrong address shows a plain 404), the sync date shows only to the signed-in owner (it was his last Force Refresh, 2026-06-11, baked into the image), and the BoardGameGeek logo loads (/static/ served without runserver, commit 82465d7 from claude/ready-to-merge, picked alone). The secret key can come from DJANGO_SECRET_KEY; the Secret does not set it yet. Back: tag 19b6988 is on the Acer."
     - "19b6988 deployed on 2026-12-04: refresh error shown as plain text, rank check uses bgg_rank, a second resync joins the running one (tests pass). b0d2e1f deployed on 2026-11-28 (user: no login on the showcase): the search page is open to everyone, guarded by the per-IP limits and the BGG circuit breaker; Force Refresh (resync, rebuilds the shared cache) stays behind the login, which is at /games/login/ (no Sign In link for visitors). All 27 games tests pass. Before: 55e7ebe (PR #50, 2026-11-22)."
   menu:
     title: BoardXplorer
