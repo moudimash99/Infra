@@ -52,7 +52,7 @@ spec:
           priorityClassName: batch-make-room
           containers:
             - name: pipeline
-              image: docker.io/library/boardgamefinder:2026-12-08a
+              image: docker.io/library/boardgamefinder:2027-01-02a
               imagePullPolicy: Never
               envFrom:
                 - secretRef: { name: boardgamefinder }
@@ -111,7 +111,7 @@ spec:
           priorityClassName: batch-high
           containers:
             - name: fetch
-              image: docker.io/library/boardgamefinder:2026-12-08a
+              image: docker.io/library/boardgamefinder:2027-01-02a
               imagePullPolicy: Never
               command: ["python", "scripts/fetch_pages.py"]
               env:
@@ -138,7 +138,7 @@ spec:
 # The monthly review of new French titles and Okkazeo pages through fm-llm's gateway (BoardGameFinder#1,
 # docs/monthly_review.md there). PREPARED, NOT LIVE (2026-12-08): suspended, and nothing applied by hand. Until it runs,
 # the PC's Claude task boardgamefinder-monthly-review does the review on the 1st. Before un-suspending:
-#   - the image must hold BoardGameFinder's BGF_REVIEW_USER_AGENT setting: 2026-12-08a below (master e3e74be) does;
+#   - the image must hold BoardGameFinder's BGF_REVIEW_USER_AGENT setting: 2027-01-02a below (master 873c044) does;
 #   - BGF_REVIEW_MODEL: chosen with `monthly_review.py measure` (gemma first, claude-sonnet if needed); empty, the run
 #     stops at once (exit 2);
 #   - BGF_REVIEW_USER_AGENT: a browser label of its own (the user's call), not one of the fetcher's five (their daily
@@ -182,7 +182,7 @@ spec:
           priorityClassName: batch-low
           containers:
             - name: review
-              image: docker.io/library/boardgamefinder:2026-12-08a
+              image: docker.io/library/boardgamefinder:2027-01-02a
               imagePullPolicy: Never
               command:
                 - sh
