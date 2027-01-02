@@ -579,7 +579,7 @@ data:
       "node-exporters": {
        "group": "Monitoring",
        "title": "Machine metrics",
-       "what": "Machine metrics (node-exporter, port 9110) and per-program memory outside containers (process-exporter, 9256) on every node",
+       "what": "Machine metrics (node-exporter, port 9110; its second container ext4-errors writes each disk's ext4 damage count, since 2027-01-02) and…",
        "url": null
       },
       "gpu-metrics": {

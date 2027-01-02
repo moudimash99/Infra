@@ -1065,7 +1065,7 @@
           type: number
 
 - name: node-exporters
-  what: Machine metrics (node-exporter, port 9110) and per-program memory outside containers (process-exporter, 9256) on every node.
+  what: Machine metrics (node-exporter, port 9110; its second container ext4-errors writes each disk's ext4 damage count, since 2027-01-02) and per-program memory outside containers (process-exporter, 9256) on every node.
   kind: monitoring
   system: monitoring
   owner: platform
