@@ -733,8 +733,10 @@
     cat-flash: good run within 38 h (longest gap 19 h x 2).
   probes:
     - {k8s: apps/CronJob/cat-flash, max_age_h: 38}
+    - {file_match: 'acer:/srv/apps/cat-monitor/code/daily_flash.py', repo_file: 'C:\Users\Moudimash99\Documents\GitHub\Cat-Camera\daily_flash.py'}
+    - {file_age: '/srv/apps/cat-monitor/flash/*.mp4', host: acer, max_age_min: 1560}
   drift:
-    - "Live daily_flash.py on the Acer is 6f8700d (2026-11-25); main has four flash fixes since (Cat-Camera#12). Redeploy waits for his yes (cats-mail notes P5)."
+    - "Live daily_flash.py on the Acer is 6f8700d (2026-11-25); main has four flash fixes since (Cat-Camera#12). Auto mode blocked the copy again on 2027-01-02: waits for him (cats-mail notes P5)."
   notes:
     - "The server's ~/Cat-Camera clone is on main (its commit '19' of 2026-02-07 merged on 2026-11-22); its data folders cat/, benchmark_results/ and output/ (~9 GB) are gitignored."
     - "Since 2026-11-25 cat-flash runs no model: it takes the cats from Frigate's Simba/Nala sightings (Cat-Camera 0ab79e4, copied to the Acer; the model version kept as daily_flash.py.bak-2026-11-25-model). Frigate saves every cat sighting for it, not only feeder ones (config changed the same day). It also measures feeding time per cat (Cat-Camera 6f8700d): the feeder's ArUco tag found in the recordings, since the camera turns; the lab's flash page shows minutes at the bowl and visits. Its 1Gi request still fits the old model run: lower it once a run's real peak is measured."
@@ -1466,14 +1468,14 @@
   schedule: "*/3 * * * * Europe/Paris (Forbid, startingDeadlineSeconds 120, activeDeadlineSeconds 1800); rank batch-high: waits for room, never pushes anyone out"
   url: null
   data:
-    - "Acer hostPath /srv/apps/email-remove (uid 1000, mode 755 on 2026-12-25, should be 700: world-readable private mail): the .py files, state.json (kept, gemma_tries, model_waits), templates.json, approved.json, shadow.jsonl, gemma.jsonl, archiver.log. Private email text: never in a repo or image."
+    - "Acer hostPath /srv/apps/email-remove (uid 1000, mode 700 and files 600 since 2027-01-02, P6): the .py files, state.json (kept, gemma_tries, model_waits), templates.json, approved.json, shadow.jsonl, gemma.jsonl, archiver.log. Private email text: never in a repo or image."
     - "Secret apps/email-remove (ACCOUNT_1..3_EMAIL / _PASSWORD, Gmail app passwords), made from the PC's .env"
     - "PC copy Email-remove\\Email-remove: staging and fallback (MOVED-TO-ACER.txt; main.py refuses a live run there while that file exists)"
   code:
     repo: C:\Users\Moudimash99\Documents\Coding\Email-remove\Email-remove (repo github.com/moudimash99/Email-remove, private, rooted at Email-remove\, since 2026-11-22; the dated backups and staging folders beside it are from before git and gitignored)
     branch: main
     version_check: none (compare the .py files with the Acer's copy)
-    deployed: "2026-11-20 20:42: the PC's files, with the model_waits fix (archiver.py, shadow.py, test_model_waits.py) and the moved-guard in main.py; the Acer's 14 .py files matched main on 2026-11-22. On 2026-12-25 (checksums) archiver.py, main.py, gemma.py, shadow.py, config.py, open_review.py and daily_review.py there were those of 22-24 Nov, six commits behind main 89c3f84 (e38ed6a, 196e8c6 safety fixes); redeploy waits for his yes"
+    deployed: "2026-11-20 20:42: the PC's files, with the model_waits fix (archiver.py, shadow.py, test_model_waits.py) and the moved-guard in main.py; the Acer's 14 .py files matched main on 2026-11-22. On 2026-12-25 (checksums) archiver.py, main.py, gemma.py, shadow.py, config.py, open_review.py and daily_review.py there were those of 22-24 Nov, six commits behind main 89c3f84 (e38ed6a, 196e8c6 safety fixes). 2027-01-02: main 2ee0b9f's five archiver files replayed (30 days, 1,540 emails, the same decisions, nothing newly archived) and staged in .deploy-2027-01-02/ there; auto mode blocked moving them into place, so it waits for him. main's C2 (58139ef) is not for the Acer until JobFailed skips email-remove"
   deploy: >-
     Stage and replay on the PC first (the user's policy), then copy only the changed .py files:
     scp <file>.py moudimash99@192.168.1.93:/srv/apps/email-remove/. Never copy state.json or the .jsonl files from the
@@ -1481,6 +1483,7 @@
   check: "kubectl -n apps get jobs -l app=email-remove; kubectl -n apps logs job/<newest>; a good run every 3 min"
   probes:
     - {k8s: apps/CronJob/email-remove, max_age_h: 2}
+    - {file_match: 'acer:/srv/apps/email-remove/archiver.py', repo_file: 'Email-remove/Email-remove/archiver.py'}
   drift: []
   notes:
     - "Moved from the PC on 2026-11-20 (user: \"acer should be running jobs and pc not\"). Cut-over at 20:42: the PC task disabled right after its run, state copied, CronJob unsuspended. Going back: see MOVED-TO-ACER.txt in the PC folder."
