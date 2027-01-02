@@ -174,18 +174,20 @@
     branch: main
     not_in_image: [input/merged_win_pct.json, input/merged_games.json, input/stats_meta.json, input/prices.json]
   deploy: >-
-    From the PC, Git Bash: scripts/deploy.sh deploys GitHub main: the server pulls and builds the image, it goes
-    server -> PC -> Acer into k3s, the new tag is committed and pushed in k8s/apps/unmatched/unmatched.yaml (Flux puts an
-    unpushed tag back within 10 minutes), then it is applied and checked. While the GitHub repo is private the script
-    stops at the server's pull: the repo's README, "Deploy", has the way around it.
+    From the PC, Git Bash: scripts/deploy.sh deploys GitHub main: the PC pushes that commit to the server's clone over
+    ssh (refs/remotes/pc/main, since 2027-01-02: the server has no GitHub login), the server fast-forwards and builds the
+    image, it goes server -> PC -> Acer into k3s, the new tag is committed and pushed in
+    k8s/apps/unmatched/unmatched.yaml (Flux puts an unpushed tag back within 10 minutes), then it is applied and checked,
+    and the script waits up to 11 minutes for Flux to apply it. `--dry-run` prints every step first.
   check: "Pod Ready (tcpSocket :8001); Homepage siteMonitor http://unmatched.apps.svc"
   probes:
     - {k8s: apps/Deployment/unmatched}
     - {k8s: apps/CronJob/unmatched-restart, max_age_h: 170}
   drift:
     - "Since 2026-12-04 github.com/moudimash99/unmatched_matcher is private for now. Until it is public again: the pod's init step `stats` cannot
-      fetch from raw.githubusercontent.com and keeps the image's copy, and the server's ~/unmatched_matcher cannot
-      git pull (no GitHub login there), so scripts/deploy.sh fails at its pull."
+      fetch from raw.githubusercontent.com and keeps the image's copy. The server's ~/unmatched_matcher cannot git
+      pull (no GitHub login there); scripts/deploy.sh sends it main over ssh instead (first used 2027-01-02). Since
+      2027-01-02 the site's pages have no GitHub links."
   notes:
     - "Since 2026-11-23 the PC clone's origin is the plain https://github.com/moudimash99/unmatched_matcher.git with gh as the login (the old token, \"Desktop PC\", was deleted on GitHub: unmatched_matcher#53)."
     - "The weekly workflow refresh-stats.yml (Mondays 06:00 UTC) commits the new stats and prices straight to main when they changed, after the tests pass on them (since 2026-11-22). Since 2026-11-23 they reach the site without a deploy (unmatched_matcher#54): the pod's init step `stats` fetches the four files from main at each start (a file it can't fetch or parse keeps the image's copy), and the CronJob unmatched-restart restarts the site on Mondays at 08:00 UTC (a Role allows it to patch only this Deployment). status.py does not count commits that change only those files (code.not_in_image). The old branches stats/refresh-2026-10-19..11-09 were deleted on 2026-11-22; a git bundle of them is in /srv/backups/git-branches on the server."
